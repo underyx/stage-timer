@@ -330,13 +330,14 @@ struct ScreenshotTests {
     /// runs, and the screen then has to show the time that really passed. A test cannot put a
     /// simulator to sleep, so it does to the timer's clock what a sleep does: with the view
     /// already up, the clock goes ten minutes on, and the timer is told as a scene coming to the
-    /// front tells it. The dates a `TimelineView` hands its content stay where they were.
+    /// front tells it. The dates a `TimelineView` hands its content stay where they were, and a
+    /// view that draws the timer for those shows it ten minutes behind (as every build up to
+    /// 1.2 (12) did here; `DisplayView` has why the views read `model.now` instead).
     ///
     /// Three screens in one picture, so that they are drawn in the same moment: a timer started
     /// ten and a half minutes ago, the one that slept through ten of its ten and a half, and one
     /// started half a minute ago. The first two must read the same. The third is ten minutes
-    /// behind them, which is what the second showed while the views drew the timer for the
-    /// date their `TimelineView` gave them; it is here to show the comparison can tell.
+    /// behind them, and is here to show that the comparison can tell.
     @Test func theScreenFollowsAClockThatMovedOnWhileNothingRan() async throws {
         let awake = timer(length: 3600, elapsed: 630.5)
         let behind = timer(length: 3600, elapsed: 30.5)
@@ -418,8 +419,8 @@ private final class Skew {
 }
 
 /// A timer on the real clock that saves nowhere and reports nothing. `elapsed` is how long ago it
-/// was started: the views draw `snapshot(at:)` for the real time, so the run is started on a clock
-/// set back by that much rather than waited for.
+/// was started: the views draw the timer for its own clock, which is the real one again by the
+/// time they are up, so the run is started on a clock set back by that much rather than waited for.
 @MainActor
 private func timer(
     mode: TimerModel.Mode = .countdown,

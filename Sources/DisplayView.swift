@@ -10,9 +10,10 @@ struct DisplayView: View {
 
     var body: some View {
         // The face reads the model in its own body: a paused timer ticks once a minute, and a
-        // message or a blackout must not wait for the next tick to show.
-        TimelineView(.periodic(from: .now, by: model.tickInterval)) { context in
-            Face(now: context.date)
+        // message or a blackout must not wait for the next tick to show. It reads the time
+        // there too. The date of a tick is only what makes it draw again.
+        TimelineView(.periodic(from: model.tickingSince, by: model.tickInterval)) { context in
+            Face(tick: context.date)
         }
         .background(.black)
     }
@@ -21,7 +22,9 @@ struct DisplayView: View {
 private struct Face: View {
     @Environment(TimerModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let now: Date
+    /// When the `TimelineView` last said to draw. Never the time the timer is drawn for: that
+    /// is `model.now`, the clock the timer itself runs on, which a sleeping device does not stop.
+    let tick: Date
     /// The phase the colours are drawn for: the timer's own, a fade behind. The fade is
     /// started by hand when the timer's phase moves on, not left to `.animation(_:value:)`:
     /// most changes of phase arrive on a tick of the `TimelineView`, and left to the modifier
@@ -31,6 +34,7 @@ private struct Face: View {
     @State private var before = TimerModel.Phase.normal
 
     var body: some View {
+        let now = model.now
         let snapshot = model.snapshot(at: now)
         let flash = model.blackout ? 0 : Self.flash(snapshot)
         GeometryReader { geo in
@@ -39,7 +43,7 @@ private struct Face: View {
             let unit = min(geo.size.height, geo.size.width * 9 / 16)
             ZStack {
                 Color(red: 0.55 * flash, green: 0.04 * flash, blue: 0.02 * flash)
-                content(snapshot, flash: flash, unit: unit, width: geo.size.width)
+                content(snapshot, at: now, flash: flash, unit: unit, width: geo.size.width)
                     .opacity(model.blackout ? 0 : 1)
             }
             // Blacking out dims like house lights rather than cutting.
@@ -61,7 +65,7 @@ private struct Face: View {
         }
     }
 
-    private func content(_ snapshot: TimerModel.Snapshot, flash: Double, unit: CGFloat, width: CGFloat) -> some View {
+    private func content(_ snapshot: TimerModel.Snapshot, at now: Date, flash: Double, unit: CGFloat, width: CGFloat) -> some View {
         let message = model.showMessage ? model.message.trimmingCharacters(in: .whitespacesAndNewlines) : ""
         let sharing = !message.isEmpty
         let color = tint(snapshot, flash: flash)
