@@ -84,7 +84,7 @@ final class ControlSceneDelegate: UIResponder, UIWindowSceneDelegate {
             TimerModel.shared.showMessage = true
             TimerModel.shared.showClock = true
             TimerModel.shared.start()
-            DisplaySceneDelegate.open()
+            if !args.contains("-nowindow") { DisplaySceneDelegate.open() }
         }
         #endif
     }

@@ -221,24 +221,20 @@ private struct ProgressBar: View {
 /// EXPERIMENT ONLY: what each tick was handed, against the real clock. Never merged.
 @MainActor
 enum TickLog {
-    static let handle: FileHandle? = {
+    static let file: UnsafeMutablePointer<FILE>? = {
         guard let path = ProcessInfo.processInfo.environment["TICK_LOG"] else { return nil }
-        if !FileManager.default.fileExists(atPath: path) {
-            FileManager.default.createFile(atPath: path, contents: nil)
-        }
-        let handle = FileHandle(forWritingAtPath: path)
-        _ = try? handle?.seekToEnd()
-        return handle
+        return fopen(path, "a")
     }()
 
     static func note(_ what: String, ctx: Date? = nil) {
-        guard let handle else { return }
+        guard let file else { return }
         let real = Date().timeIntervalSince1970
         let context = ctx?.timeIntervalSince1970 ?? real
         let line = String(
             format: "real=%.3f ctx=%.3f lag=%.3f uptime=%.3f %@\n",
             real, context, real - context, ProcessInfo.processInfo.systemUptime, what
         )
-        handle.write(Data(line.utf8))
+        fputs(line, file)
+        fflush(file)
     }
 }

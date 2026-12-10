@@ -46,38 +46,47 @@ jump() {
     sudo date -u "$(date -u -v"$1" +%m%d%H%M%Y.%S)" >/dev/null
     mark "wall clock moved $1"
 }
+menu() {
+    osascript -e 'tell application "Simulator" to activate' \
+        -e 'delay 0.5' \
+        -e "tell application \"System Events\" to tell process \"Simulator\" to click menu item \"$1\" of menu 1 of menu bar item \"Device\" of menu bar 1" 2>&1 | tail -1
+    mark "Simulator menu Device > $1"
+}
 
+xcrun simctl list runtimes
+open -a Simulator --args -CurrentDeviceUDID "$udid"
+sleep 10
 sudo systemsetup -setusingnetworktime off 2>&1 | tail -1
 mark "launching"
-SIMCTL_CHILD_TICK_LOG="$log" xcrun simctl launch "$udid" dev.bence.stagetimer -demo 3600
-sleep 12
+SIMCTL_CHILD_TICK_LOG="$log" xcrun simctl launch "$udid" dev.bence.stagetimer -demo 3600 -nowindow
+sleep 25
 shot 0-running
 
-mark "A: clock +10 min while the app is in front"
+mark "D: lock the device, clock +10 min, unlock"
+menu Lock
+sleep 8
+shot 1-locked
 jump +10M
-sleep 8
-shot 1-after-jump-in-front
-
-mark "B: app to the background, clock +10 min, app back"
-xcrun simctl launch "$udid" com.apple.Preferences
-sleep 8
-shot 2-in-background
-jump +10M
-sleep 5
-SIMCTL_CHILD_TICK_LOG="$log" xcrun simctl launch "$udid" dev.bence.stagetimer
-sleep 8
-shot 3-back-in-front
-
-mark "C: clock back 20 min"
-jump -20M
 sleep 6
-shot 4-clock-restored
+menu Home
+sleep 4
+shot 2-woken
+menu Home
+sleep 8
+shot 3-unlocked
+sleep 10
+shot 4-ten-seconds-on
+
+mark "E: clock back 10 min"
+jump -10M
+sleep 6
+shot 5-clock-restored
 sudo systemsetup -setusingnetworktime on 2>&1 | tail -1
 sudo sntp -sS time.apple.com 2>&1 | tail -1
 
 cp "$log" "$out/ticks.log"
 echo "lines: $(wc -l < "$log")"
-echo "---- lifecycle and marks, with the tick before and after each ----"
+echo "---- lifecycle and marks, with the ticks before and after each ----"
 grep -n -B2 -A3 'MARK\|LIFECYCLE' "$log" | cut -c1-200
 echo "---- one face tick a second ----"
 grep ' face ' "$log" | awk '{ split($1, a, "="); s = int(a[2]); if (s != last) { print; last = s } }'
