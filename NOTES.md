@@ -17,8 +17,10 @@ stale time could reach the screen, so 1.2 (13) stopped using it: the views read 
 **What was tried, and did not reproduce it.** All on GitHub's `xcode-27` runner, Xcode 27.2, iPad
 Pro 13-inch (M5) simulator on iOS 27.2, a Debug build of main with a one-hour countdown running
 and a line logged on every evaluation of the display's and the caption's bodies: the date the
-tick was handed, `Date()`, and `ProcessInfo.systemUptime`. Branch `claude/sleep-clock-experiment`
-(deleted; the script set the runner's date with `sudo date`, which is not for the owner's Mac).
+tick was handed, `Date()`, and `ProcessInfo.systemUptime`. The logging, the scripts and the UI
+test are on the branch `claude/sleep-clock-experiment`, which is not for merging: its `ci.yml`
+runs the experiment in place of the tests, and one script sets the runner's date with `sudo date`,
+which is not for the owner's Mac. Each run was a `workflow_dispatch` of CI on that branch.
 
 | Run | What was done to it | What the ticks were handed |
 | --- | --- | --- |
