@@ -47,15 +47,19 @@ jump() {
     mark "wall clock moved $1"
 }
 menu() {
-    osascript -e 'tell application "Simulator" to activate' \
+    osascript -e 'tell application "System Events" to set frontmost of process "Simulator" to true' \
         -e 'delay 0.5' \
-        -e "tell application \"System Events\" to tell process \"Simulator\" to click menu item \"$1\" of menu 1 of menu bar item \"Device\" of menu bar 1" 2>&1 | tail -1
+        -e "tell application \"System Events\" to tell process \"Simulator\" to click menu item \"$1\" of menu 1 of menu bar item \"Device\" of menu bar 1" 2>&1 | tail -2
     mark "Simulator menu Device > $1"
 }
 
 xcrun simctl list runtimes
-open -a Simulator --args -CurrentDeviceUDID "$udid"
-sleep 10
+sim="$(xcode-select -p)/Applications/Simulator.app"
+ls -d "$sim"
+open "$sim" --args -CurrentDeviceUDID "$udid"
+sleep 15
+osascript -e 'tell application "System Events" to get name of every process whose background only is false' 2>&1 | tail -2
+osascript -e 'tell application "System Events" to tell process "Simulator" to get name of every menu item of menu 1 of menu bar item "Device" of menu bar 1' 2>&1 | tail -2
 sudo systemsetup -setusingnetworktime off 2>&1 | tail -1
 mark "launching"
 SIMCTL_CHILD_TICK_LOG="$log" xcrun simctl launch "$udid" dev.bence.stagetimer -demo 3600 -nowindow
