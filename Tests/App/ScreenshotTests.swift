@@ -376,8 +376,11 @@ struct ScreenshotTests {
 }
 
 /// How much of one screen in a picture of three side by side differs from another: the share of
-/// its pixels that are plainly another colour. Two screens showing the same time differ nowhere,
-/// or by the last column of the progress bar; one digit changed is several pixels in a hundred.
+/// its pixels that are on in one and off in the other. Two screens showing the same time are not
+/// the same picture: the digits sit a fraction of a pixel apart, and one pixel in two hundred, all
+/// on the digits' edges, came out up to 50 of 255 lighter or darker (CI run 48555336941). Half
+/// the range is the line, which nothing but a different shape crosses: none did there, and 4,919
+/// pixels did between 49:28 and 59:28, two in a hundred.
 @MainActor
 private func share(of image: UIImage, where first: Int, differsFrom second: Int) throws -> Double {
     let source = try #require(image.cgImage)
@@ -397,7 +400,7 @@ private func share(of image: UIImage, where first: Int, differsFrom second: Int)
         for x in 0..<column {
             let a = (y * width + first * column + x) * 4, b = (y * width + second * column + x) * 4
             if pixels[a] > 128 { lit += 1 }
-            if (0..<3).contains(where: { abs(Int(pixels[a + $0]) - Int(pixels[b + $0])) > 32 }) { differing += 1 }
+            if (0..<3).contains(where: { abs(Int(pixels[a + $0]) - Int(pixels[b + $0])) > 128 }) { differing += 1 }
         }
     }
     // Two black screens are the same too.

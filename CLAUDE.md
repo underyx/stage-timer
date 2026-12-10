@@ -85,8 +85,9 @@ pieces, which take long enough apart for the time to change between them, is dra
 only its keys again in pieces: `Device.keys` says where they are, and a key moved out of those
 rectangles is drawn wrongly. A device with `glass` off is drawn in one go, as the display is.
 
-CI cannot see a real external display, AirPlay, Stage Manager or the lock button. A change to the
-scene code or `LockKeepalive` is unverified until someone runs it on hardware, whatever CI says.
+CI cannot see a real external display, AirPlay, Stage Manager, the lock button or a device asleep.
+A change to the scene code or `LockKeepalive`, or to what happens across a sleep, is unverified
+until someone runs it on hardware, whatever CI says.
 
 ## Traps
 
@@ -108,6 +109,13 @@ scene code or `LockKeepalive` is unverified until someone runs it on hardware, w
 - **Every change to the timer's state goes through `TimerModel.update`.** It saves, re-derives
   `isFinished` and reschedules the wake task; a property written around it is not saved and can
   leave a countdown that never notices it ended.
+- **A view draws the timer for `model.now`, never for the date its `TimelineView` hands it.**
+  A tick is only the reason to draw again. A tester's iPad on 1.2 (12) showed a run that stood
+  still for as long as the iPad slept (2026-12-10); the timer counts on the wall clock and cannot
+  lose a sleep, so the stale time can only have reached the screen through that date. Not
+  reproduced: on a simulator those dates follow a wall clock that is moved under them (NOTES.md),
+  and a simulator cannot sleep. `resync` also starts the tickers over (`tickingSince`). Whether
+  this cured it on the iPad is not known until the tester has run 1.2 (13).
 - **Nothing on the control surface throws a running timer away on one tap.** Reset is held
   (`Transport`), and a new length or mode asks first once a run has started. A new control that
   calls `reset()`, `setDuration` or sets `mode` needs the same guard. It asks with an `.alert`,
@@ -224,6 +232,6 @@ changing signing, the export options or the workflow.
 ## Writing things down
 
 Same split as the ops repository: this file is for what breaks, corrupts or wastes an hour if you
-don't know it, and each entry stays short. Measurements, reasons and history go in `NOTES.md`
-(create it when there is something to put there), behind a one-line pointer from here. Correct a
+don't know it, and each entry stays short. Measurements, reasons and history go in `NOTES.md`,
+behind a one-line pointer from here. Correct a
 wrong note instead of appending to it.
