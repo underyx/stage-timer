@@ -323,6 +323,85 @@ struct ScreenshotTests {
         let pad = timer(elapsed: 30.5)
         try await film("ipad-clock-on", Device.tabletLandscape.plain, ControlView().environment(pad)) { pad.showClock = true }
     }
+
+    // MARK: The screen after the device slept
+
+    /// A device that sleeps moves the clock on under a running timer while nothing in the app
+    /// runs, and the screen then has to show the time that really passed. A test cannot put a
+    /// simulator to sleep, so it does to the timer's clock what a sleep does: with the view
+    /// already up, the clock goes ten minutes on, and the timer is told as a scene coming to the
+    /// front tells it. The dates a `TimelineView` hands its content stay where they were.
+    ///
+    /// Three screens in one picture, so that they are drawn in the same moment: a timer started
+    /// ten and a half minutes ago, the one that slept through ten of its ten and a half, and one
+    /// started half a minute ago. The first two must read the same. The third is ten minutes
+    /// behind them, which is what the second showed while the views drew the timer for the
+    /// date their `TimelineView` gave them; it is here to show the comparison can tell.
+    @Test func theScreenFollowsAClockThatMovedOnWhileNothingRan() async throws {
+        let awake = timer(length: 3600, elapsed: 630.5)
+        let behind = timer(length: 3600, elapsed: 30.5)
+        let clock = Skew()
+        let slept = TimerModel(.init(store: BlankStore(), now: { Date().addingTimeInterval(clock.seconds) }))
+        slept.setDuration(3600)
+        clock.seconds = -30.5
+        slept.start()
+        clock.seconds = 0
+        slept.resync()
+
+        let screens = HStack(spacing: 0) {
+            DisplayView().environment(awake)
+            DisplayView().environment(slept)
+            DisplayView().environment(behind)
+        }
+        let device = Device(size: CGSize(width: 3 * 640, height: 360), scale: 1, glass: false)
+        let (window, canvas) = try await mount(device, screens)
+        clock.seconds = 600
+        slept.resync()
+        try await Task.sleep(for: .milliseconds(400))
+        var image = await picture(of: canvas, device)
+        // The three are started and read a moment apart, so now and then a second turns over
+        // between two of them. It cannot do so twice running.
+        if try share(of: image, where: 0, differsFrom: 1) > 0.002 {
+            try await Task.sleep(for: .milliseconds(300))
+            image = await picture(of: canvas, device)
+        }
+        strike(window)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try #require(image.pngData()).write(to: folder.appendingPathComponent("screen-after-sleep.png"))
+
+        #expect(try share(of: image, where: 0, differsFrom: 1) <= 0.002, "the timer that slept is not drawn for the time that passed")
+        #expect(try share(of: image, where: 0, differsFrom: 2) > 0.01, "ten minutes apart looked the same: the comparison sees nothing")
+    }
+}
+
+/// How much of one screen in a picture of three side by side differs from another: the share of
+/// its pixels that are plainly another colour. Two screens showing the same time differ nowhere,
+/// or by the last column of the progress bar; one digit changed is several pixels in a hundred.
+@MainActor
+private func share(of image: UIImage, where first: Int, differsFrom second: Int) throws -> Double {
+    let source = try #require(image.cgImage)
+    let width = source.width, height = source.height, column = width / 3
+    var pixels = [UInt8](repeating: 0, count: width * height * 4)
+    let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+        guard let context = CGContext(
+            data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return false }
+        context.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return true
+    }
+    try #require(drawn, "the picture could not be read")
+    var differing = 0, lit = 0
+    for y in 0..<height {
+        for x in 0..<column {
+            let a = (y * width + first * column + x) * 4, b = (y * width + second * column + x) * 4
+            if pixels[a] > 128 { lit += 1 }
+            if (0..<3).contains(where: { abs(Int(pixels[a + $0]) - Int(pixels[b + $0])) > 32 }) { differing += 1 }
+        }
+    }
+    // Two black screens are the same too.
+    try #require(Double(lit) / Double(column * height) > 0.02, "screen \(first) has no digits on it")
+    return Double(differing) / Double(column * height)
 }
 
 // MARK: - A timer in a given state
