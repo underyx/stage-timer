@@ -78,6 +78,7 @@ final class ControlSceneDelegate: UIResponder, UIWindowSceneDelegate {
         // `-demo <seconds>`: start a countdown of that length and open a display window.
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "-demo"), i + 1 < args.count, let seconds = TimeInterval(args[i + 1]) {
+    TickLog.note("LIFECYCLE launch with -demo")
             TimerModel.shared.setDuration(seconds)
             TimerModel.shared.message = "Wrap up"
             TimerModel.shared.showMessage = true
@@ -89,8 +90,13 @@ final class ControlSceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
+        TickLog.note("LIFECYCLE control didBecomeActive")
         TimerModel.shared.sceneDidBecomeActive()
     }
+
+    func sceneWillResignActive(_ scene: UIScene) { TickLog.note("LIFECYCLE control willResignActive") }
+    func sceneDidEnterBackground(_ scene: UIScene) { TickLog.note("LIFECYCLE control didEnterBackground") }
+    func sceneWillEnterForeground(_ scene: UIScene) { TickLog.note("LIFECYCLE control willEnterForeground") }
 }
 
 /// Hosts the audience-facing timer, either on a mirrored external screen (non-interactive role)

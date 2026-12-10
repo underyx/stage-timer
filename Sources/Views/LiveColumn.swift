@@ -296,6 +296,7 @@ private struct Summary: View {
     var body: some View {
         let phase = model.snapshot(at: now).phase
         let summary = summary
+        let _ = TickLog.note("summary", ctx: now)
         // The line ends at the column's edge, so when its end changes ("ends 2:10 AM" to
         // "paused") all of it moves. Faded from one to the other, the length was on the line
         // twice, a little apart. So the old line goes at once and the new one fades in, as the

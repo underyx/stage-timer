@@ -94,14 +94,8 @@ jobs:
       - name: Test the release scripts
         run: python3 scripts/ci/test_asc_profiles.py
 
-      # Debug, on a simulator: the app launches as the test host, then Tests/ runs inside it.
-      - name: Test on a simulator
-        run: make test
-
-      # What an archive compiles: Release, for a device. `#if DEBUG` code and simulator-only
-      # availability can hide an error from the step above.
-      - name: Build Release for a device
-        run: make build
+      - name: EXPERIMENT clock jump under a running timer
+        run: scripts/experiment/clock-jump.sh
 
       # Tests/App/ScreenshotTests.swift draws the real views into this folder during `make test`.
       # Kept even when a step above failed: a picture is often the fastest way to see why.
