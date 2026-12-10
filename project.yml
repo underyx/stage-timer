@@ -91,3 +91,23 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.bence.stagetimer.tests
         GENERATE_INFOPLIST_FILE: YES
+  StageTimerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - UITests
+    dependencies:
+      - target: StageTimer
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.bence.stagetimer.uitests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  LockExperiment:
+    build:
+      targets:
+        StageTimer: all
+        StageTimerUITests: [test]
+    test:
+      targets:
+        - StageTimerUITests

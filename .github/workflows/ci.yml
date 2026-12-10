@@ -95,7 +95,7 @@ jobs:
         run: python3 scripts/ci/test_asc_profiles.py
 
       - name: EXPERIMENT clock jump under a running timer
-        run: scripts/experiment/clock-jump.sh
+        run: scripts/experiment/lock.sh
 
       # Tests/App/ScreenshotTests.swift draws the real views into this folder during `make test`.
       # Kept even when a step above failed: a picture is often the fastest way to see why.
