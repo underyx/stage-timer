@@ -272,6 +272,8 @@ enum DisplayCopy {
 /// The line under the monitor: whether anyone can see the timer, and what it is set to and when
 /// it will be done. Words only; the keys start under it.
 private struct Caption: View {
+    @Environment(TimerModel.self) private var model
+
     var body: some View {
         HStack(spacing: 12) {
             // The pill keeps its words whole and the other side makes do with what is left.
@@ -279,8 +281,8 @@ private struct Caption: View {
                 .fixedSize()
                 .layoutPriority(1)
             // Once a second is all an end time needs.
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                Summary(now: context.date)
+            TimelineView(.periodic(from: model.tickingSince, by: 1)) { context in
+                Summary(tick: context.date)
             }
         }
         .frame(height: 40)
@@ -289,13 +291,15 @@ private struct Caption: View {
 
 private struct Summary: View {
     @Environment(TimerModel.self) private var model
-    let now: Date
+    /// When to draw again, not what time it is: see `DisplayView`.
+    let tick: Date
 
     private enum Stage { case ready, running, paused, over, finished }
 
     var body: some View {
+        let now = model.now
         let phase = model.snapshot(at: now).phase
-        let summary = summary
+        let summary = summary(at: now)
         // The line ends at the column's edge, so when its end changes ("ends 2:10 AM" to
         // "paused") all of it moves. Faded from one to the other, the length was on the line
         // twice, a little apart. So the old line goes at once and the new one fades in, as the
@@ -324,7 +328,7 @@ private struct Summary: View {
     }
 
     /// The mode is not named here: the switch that sets it says which it is.
-    private var summary: (text: Text, stage: Stage) {
+    private func summary(at now: Date) -> (text: Text, stage: Stage) {
         let elapsed = model.elapsed(at: now)
         switch model.mode {
         case .stopwatch:

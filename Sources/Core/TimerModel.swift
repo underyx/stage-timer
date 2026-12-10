@@ -45,6 +45,11 @@ final class TimerModel {
     /// The latest moment the state changed. A frame drawn for an earlier date is drawn for this
     /// one instead, so a screen ticking slowly cannot show the instant before a change for long.
     @ObservationIgnored private var lastChange: Date
+
+    /// When this last caught up after time passed with nothing running (`resync`), or was made.
+    /// The screens count their ticks from here, so each catching up starts their tickers over
+    /// from the present instead of leaving them wherever they were before the app was stopped.
+    private(set) var tickingSince: Date
     @ObservationIgnored private var wake: Task<Void, Never>?
 
     init(_ deps: Dependencies) {
@@ -55,6 +60,7 @@ final class TimerModel {
         state = saved?.restored(at: now) ?? SavedState(savedAt: now)
         keepRunning = deps.store.bool(forKey: Self.keepRunningKey)
         lastChange = now
+        tickingSince = now
         refresh(at: now)
     }
 
@@ -136,6 +142,12 @@ final class TimerModel {
 
     /// Nothing counted and not running.
     var isPristine: Bool { state.timer.isPristine }
+
+    /// The time on the clock the timer runs on. A screen draws the timer for this, read at the
+    /// moment it draws. The date its `TimelineView` hands it says only that it is time to draw
+    /// again: the timer counts on the wall clock, which goes on while the device sleeps, and a
+    /// screen drawn for any other date can show a run that stood still for the length of a sleep.
+    var now: Date { deps.now() }
 
     func elapsed(at date: Date) -> TimeInterval {
         state.timer.elapsed(at: max(date, lastChange))
@@ -233,10 +245,13 @@ final class TimerModel {
     }
 
     /// Bring everything derived back in line after time passed without this code running (the app
-    /// was suspended): the finished flag, the wake task, and the keepalive, whose audio can have
-    /// been interrupted without anything reporting the end of the interruption.
+    /// was suspended, the device slept): the finished flag, the wake task, the screens' tickers,
+    /// and the keepalive, whose audio can have been interrupted without anything reporting the
+    /// end of the interruption.
     func resync() {
-        refresh(at: deps.now())
+        let now = deps.now()
+        tickingSince = now
+        refresh(at: now)
         updateKeepalive()
     }
 

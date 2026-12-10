@@ -179,6 +179,34 @@ private final class Rig {
         #expect(rig.model.snapshot(at: t0.addingTimeInterval(59.96)).text == "0:00")
     }
 
+    /// A device that sleeps stops everything in the app and not the clock. The time a screen
+    /// draws the run for is the model's own (`now`), so both kinds of run have gone on by the
+    /// length of the sleep before anything has told the model it is awake again.
+    @Test func aRunGoesOnThroughASleep() {
+        let countdown = Rig()
+        countdown.model.setDuration(20 * 60)
+        countdown.model.start()
+        countdown.now += 599.5
+        #expect(countdown.model.snapshot(at: countdown.model.now).text == "10:01")
+
+        let stopwatch = Rig()
+        stopwatch.model.mode = .stopwatch
+        stopwatch.model.start()
+        stopwatch.now += 600.5
+        #expect(stopwatch.model.snapshot(at: stopwatch.model.now).text == "10:00")
+        #expect(stopwatch.model.elapsed(at: stopwatch.model.now) == 600.5)
+    }
+
+    /// Coming back to the front starts the screens' tickers over from the present.
+    @Test func catchingUpRestartsTheTickersFromThePresent() {
+        let rig = Rig()
+        rig.model.start()
+        #expect(rig.model.tickingSince == t0)
+        rig.advance(600)
+        #expect(rig.model.now == t0.addingTimeInterval(600))
+        #expect(rig.model.tickingSince == rig.model.now)
+    }
+
     @Test func tickIntervalFollowsWhatThereIsToDraw() {
         let rig = Rig()
         #expect(rig.model.tickInterval == 60)

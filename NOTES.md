@@ -1,0 +1,54 @@
+# Stage Screen: notes
+
+Measurements, reasons and history that do not fit `CLAUDE.md`. Read on demand.
+
+## The timer that stood still while the iPad slept (2026-12-10)
+
+**The report.** A tester on 1.2 (12), on an iPad: the timer pauses when the iPad goes to sleep or
+is locked, and goes on from where it was when it wakes. Second hand; the iPadOS version, whether a
+display was connected and how the iPad was put to sleep are not known.
+
+**What the code says.** The timer cannot lose a sleep. Since 1.0 the run is `banked + (now -
+startedAt)` on the wall clock, saved and restored as dates, and nothing pauses it when a scene
+leaves the front (the only callers of `pause()` are the Start key and its keyboard shortcut). Up
+to 1.2 (12) the views drew it for `TimelineView`'s `context.date`. That date is the one way a
+stale time could reach the screen, so 1.2 (13) stopped using it: the views read `TimerModel.now`.
+
+**What was tried, and did not reproduce it.** All on GitHub's `xcode-27` runner, Xcode 27.2, iPad
+Pro 13-inch (M5) simulator on iOS 27.2, a Debug build of main with a one-hour countdown running
+and a line logged on every evaluation of the display's and the caption's bodies: the date the
+tick was handed, `Date()`, and `ProcessInfo.systemUptime`. Branch `claude/sleep-clock-experiment`
+(deleted; the script set the runner's date with `sudo date`, which is not for the owner's Mac).
+
+| Run | What was done to it | What the ticks were handed |
+| --- | --- | --- |
+| 48547692720 | Mac's wall clock moved 10 min on, app in front | The real time from the first tick after the move: lag 0.018 s, the countdown went 58:25 to 48:32 |
+| 48547692720 | App sent to the background, clock 10 min on again, app brought back | The real time on return: lag 0.007 s, 47:40 to 37:09 |
+| 48550363824, 48552761036 | Clock 10 min on, app in front (the lock step failed: these runners have no Simulator.app to click) | The real time again, largest lag 0.06 s |
+| 48555915653 | Device locked from a UI test (`XCUIDevice` `pressLockButton`), a real minute, unlocked with two presses of Home | The real time throughout. The app got `didEnterBackground` and kept ticking while locked: a simulator under a UI test is not suspended |
+
+So `TimelineView(.periodic)` on iOS 27.2 compares its schedule with the wall clock on every
+update, and catches up after a jump. That agrees with the OpenSwiftUI project's reading of
+SwiftUI's `TimelineView.UpdateFilter` (`while nextTime <= Date()`), which also shows a second path
+taken only on a device, when BacklightServices supplies the frame's date
+(`updateFromBacklightServices`). Nothing here could exercise that path, and it is a guess that it
+matters.
+
+**What no simulator does.** On a sleeping device the uptime clock (`mach_absolute_time`,
+`CACurrentMediaTime`, what SwiftUI's own time runs on) stands still while the wall clock goes on.
+Moving the wall clock is the same thing seen from `Date()`, and not the same thing seen from
+anything that counts on the continuous clock or is told about the backlight.
+
+**What 1.2 (13) does about it.** The views draw for `TimerModel.now`, and `resync()` (every scene
+calls it on becoming active) moves `tickingSince`, the date both `TimelineView`s count from, so
+their schedules are rebuilt. `theScreenFollowsAClockThatMovedOnWhileNothingRan` holds the first:
+it moves the timer's own clock ten minutes on under a mounted screen, and on main the picture read
+49:27 beside 59:27 (run 48551529202). That shows the views drew for the tick's date. It does not
+show that the tick's date is what went stale on the iPad.
+
+**If 1.2 (13) does not cure it**, the stale time is not coming through the tick's date and the
+reasoning above has a hole. Ask for: the build number on the iPad, the iPadOS version, whether a
+display or a keyboard is attached, how the iPad is put to sleep, and a screen recording of the
+timer across a lock of a known length. A Debug build on a device with the logging above (one
+line per tick: tick date, `Date()`, `systemUptime`) would settle what a tick is handed after a
+sleep.
