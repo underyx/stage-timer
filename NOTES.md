@@ -14,7 +14,7 @@ The app was written again for 2.0, on what the versions before it had taught.
   (2026-12-22): the time says what is left, amber that it is nearly over, red that it is.
 - **Rows of digits in a tall space.** Minutes over seconds makes them nearly twice as large on a
   phone held upright. 2.0 (14) set them in the system font's compressed bold, for height, and the
-  owner found it too much like Impact.
+  owner found it too much like Impact. Of standard, rounded and lightly condensed they took rounded.
 - **What cannot be done now is not there.** Two tries at the same problem came before: a tap that
   wiped a running timer, then a hold for Reset and an alert for the rest. Before a start the deck
   has the lengths; in a run it has more and less time in the same place; Reset waits for a pause.

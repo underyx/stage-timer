@@ -4,7 +4,7 @@ import UIKit
 
 /// The time, as large as it goes in the space it is given.
 ///
-/// It is a shape, made of the outlines of the system font, and not a `Text`:
+/// It is a shape, made of the outlines of the rounded system font, and not a `Text`:
 /// - it fills its space by the height of the digits themselves, not by a line of type around them;
 /// - a new time is a new outline and nothing can animate it, while the space can still grow and
 ///   shrink smoothly and the digits with it, sharp at every size;
@@ -103,26 +103,6 @@ private struct Block {
     }
 }
 
-/// The cuts of the system font that the time could be set in.
-enum Cut: String, CaseIterable {
-    case standard, rounded, condensed
-
-    /// The one in use. Only a picture changes it.
-    nonisolated(unsafe) static var current = Cut.standard
-
-    fileprivate var font: UIFont {
-        switch self {
-        case .standard:
-            return .systemFont(ofSize: 1000, weight: .semibold)
-        case .rounded:
-            let plain = UIFont.systemFont(ofSize: 1000, weight: .semibold)
-            return plain.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: 1000) } ?? plain
-        case .condensed:
-            return .systemFont(ofSize: 1000, weight: .medium, width: .condensed)
-        }
-    }
-}
-
 private enum Typeface {
     struct Glyph: Sendable {
         /// In units of the height of a digit: its middle at x = 0, the top of a digit at y = 0
@@ -131,12 +111,11 @@ private enum Typeface {
         var width: CGFloat
     }
 
-    static var digitWidth: CGFloat { glyphs["0"]?.width ?? 1 }
-    static var glyphs: [Character: Glyph] { cuts[Cut.current] ?? [:] }
+    static let digitWidth = glyphs["0"]?.width ?? 1
 
-    private static let cuts = Dictionary(uniqueKeysWithValues: Cut.allCases.map { ($0, outlines($0.font)) })
-
-    private static func outlines(_ system: UIFont) -> [Character: Glyph] {
+    static let glyphs: [Character: Glyph] = {
+        let plain = UIFont.systemFont(ofSize: 1000, weight: .semibold)
+        let system = plain.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: 1000) } ?? plain
         let font = system as CTFont
         let unit = 1 / system.capHeight
 
@@ -165,5 +144,5 @@ private enum Typeface {
             all[digit]?.width = widest
         }
         return all
-    }
+    }()
 }
