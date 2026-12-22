@@ -38,6 +38,8 @@ enum Palette {
     static let secondary = paper.color.opacity(0.68)
     /// What is written on paper.
     static let ink = Color(red: 0.078, green: 0.067, blue: 0.051)
+    /// What a sheet stands on. Not glass: the digits behind it are as large as the sheet.
+    static let sheet = Color(red: 0.11, green: 0.105, blue: 0.098)
     /// A key where the system has no glass.
     static let key = Color.white.opacity(0.13)
 }
@@ -60,6 +62,12 @@ enum Motion {
     /// Faded through each other, neither can be read on the way.
     static var swap: AnyTransition {
         .asymmetric(insertion: .opacity.animation(paced(.easeOut(duration: 0.2))), removal: .identity)
+    }
+
+    /// Something that is in the way of the clock when it takes the device: gone before the digits
+    /// have grown to where it was.
+    static var makeWay: AnyTransition {
+        .asymmetric(insertion: .opacity, removal: .opacity.animation(paced(.easeOut(duration: 0.12))))
     }
 
     static func paced(_ animation: Animation) -> Animation {

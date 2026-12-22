@@ -102,7 +102,8 @@ struct Field: View {
                 if let left = reading.fractionLeft {
                     Filled(fraction: left).fill(look.field.color)
                     if left > 0, left < 1 {
-                        Edge(fraction: left).fill(look.digits.color.opacity(0.5))
+                        // Fainter where it passes behind words, which it would otherwise strike through.
+                        Edge(fraction: left).fill(look.digits.color.opacity(audience == .room ? 0.5 : 0.25))
                     }
                 }
                 look.flood.color.opacity(look.flooded)
@@ -168,7 +169,7 @@ struct Readout: View {
                         .fill(look.digits.color)
                         .opacity(digitOpacity)
                         .padding(.top, showsClock ? short * 0.09 : 0)
-                        .frame(maxHeight: stacked ? .infinity : geo.size.height * 0.72)
+                        .frame(maxHeight: stacked ? .infinity : geo.size.height * (audience == .room ? 0.72 : 0.88))
                         .frame(maxHeight: .infinity)
                         .accessibilityElement()
                         .accessibilityLabel(reading.text)
@@ -179,7 +180,8 @@ struct Readout: View {
                             : min(geo.size.height * 0.28, geo.size.width * 0.16))
                             .opacity(hidden ? 0 : 1)
                             .padding(.top, short * 0.05)
-                            .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.move(edge: .bottom).combined(with: .opacity))
+                            // Over the controls it would come up through the caption, so there it only fades.
+                            .transition(reduceMotion || audience == .desk ? AnyTransition.opacity : AnyTransition.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
                 .padding(margin)

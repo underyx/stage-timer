@@ -171,7 +171,7 @@ struct Caption: View {
             if !model.isRunning, !model.isPristine { return "Paused" }
             switch model.mode {
             case .stopwatch:
-                return model.isPristine ? "Counts up" : "Since " + time(model.now - model.elapsed)
+                return "Counts up"
             case .countdown:
                 if model.isPristine {
                     return model.amberAt > 0 ? "Amber at " + TimerState.format(model.amberAt) : ""

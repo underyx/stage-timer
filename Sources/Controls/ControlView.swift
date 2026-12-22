@@ -14,6 +14,8 @@ struct ControlView: View {
     @State private var fillsDevice: Bool
     @State private var sheet: ControlSheet?
     @State private var remark = Remark()
+    /// Whether a tap or a key filled the device, and not `init`.
+    @State private var justFilled = false
 
     /// Taps on the clock from outside. Only a film makes any.
     private let taps: Int
@@ -31,7 +33,7 @@ struct ControlView: View {
         }
         .background { Field(audience: audience).ignoresSafeArea() }
         .background { Shortcuts(fillsDevice: $fillsDevice, remark: remark) }
-        .overlay(alignment: .bottom) { if fillsDevice { WayBack() } }
+        .overlay(alignment: .topLeading) { if fillsDevice, justFilled { WayBack() } }
         .foregroundStyle(Palette.text)
         .tint(Palette.amber.color)
         .preferredColorScheme(.dark)
@@ -41,6 +43,7 @@ struct ControlView: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .modifier(Haptics())
         .onChange(of: fillsDevice) { _, fills in
+            justFilled = fills
             if fills { model.filledTheDevice() }
         }
         .onChange(of: taps) { fill() }
@@ -58,7 +61,7 @@ struct ControlView: View {
             HStack(spacing: 24) {
                 VStack(spacing: 8) {
                     clock
-                    if !fillsDevice { Caption(remark: remark).transition(AnyTransition.opacity) }
+                    if !fillsDevice { Caption(remark: remark).transition(Motion.makeWay) }
                 }
                 if !fillsDevice {
                     VStack(spacing: 0) {
@@ -77,7 +80,7 @@ struct ControlView: View {
                 if !fillsDevice {
                     TopBar(fill: fill, sheet: $sheet)
                         .padding(.bottom, 16)
-                        .transition(AnyTransition.opacity)
+                        .transition(Motion.makeWay)
                 }
                 clock
                 if !fillsDevice {
@@ -99,7 +102,7 @@ struct ControlView: View {
         }
     }
 
-    private var controls: AnyTransition { AnyTransition.move(edge: .bottom).combined(with: .opacity) }
+    private var controls: AnyTransition { AnyTransition.move(edge: .bottom).combined(with: Motion.makeWay) }
 
     private var clock: some View {
         Readout(audience: audience)
@@ -113,21 +116,23 @@ struct ControlView: View {
     }
 }
 
-/// Said for a few seconds when the clock has taken the device: there is nothing else on it.
+/// Said for a few seconds when the clock has taken the device: there is nothing else on it. It is
+/// in the corner that the message and the time of day leave free, and comes once the keys are gone.
 private struct WayBack: View {
-    @State private var shown = true
+    @State private var shown = false
 
     var body: some View {
         Text("Tap for the controls")
             .font(.subheadline.weight(.semibold))
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(.black.opacity(0.6), in: Capsule())
-            .padding(.bottom, 12)
+            .background(.black.opacity(0.75), in: Capsule())
+            .padding(12)
             .opacity(shown ? 1 : 0)
             .allowsHitTesting(false)
             .task {
-                try? await Task.sleep(for: .seconds(2.5))
+                withAnimation(Motion.fade.delay(0.4 * Motion.slowdown)) { shown = true }
+                try? await Task.sleep(for: .seconds(3))
                 withAnimation(Motion.fade) { shown = false }
             }
             .transition(AnyTransition.opacity)

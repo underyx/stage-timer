@@ -308,7 +308,9 @@ private func stopped(
     elapsed: TimeInterval? = nil,
     _ configure: (TimerModel) -> Void = { _ in }
 ) -> TimerModel {
-    make(mode, length: length, elapsed: elapsed, clock: { [now = Date()] in now }, configure)
+    // The time that the status bar says in the store's pictures.
+    let now = Calendar.current.date(bySettingHour: 9, minute: 41, second: 20, of: Date()) ?? Date()
+    return make(mode, length: length, elapsed: elapsed, clock: { now }, configure)
 }
 
 /// The same on the real clock, for a film.

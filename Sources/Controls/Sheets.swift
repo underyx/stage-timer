@@ -18,6 +18,8 @@ struct SheetContent: View {
             case .time: TimeSheet()
             }
         }
+        .scrollContentBackground(.hidden)
+        .presentationBackground(Palette.sheet)
         .tint(Palette.amber.color)
         .preferredColorScheme(.dark)
     }
@@ -66,7 +68,7 @@ struct SettingsSheet: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.tint(Palette.text) }
             }
         }
     }
@@ -127,8 +129,8 @@ struct MessageSheet: View {
             .navigationTitle("Message")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { keep(draft) } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.tint(Palette.text) }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { keep(draft) }.tint(Palette.text) }
             }
         }
         .presentationDetents([.medium, .large])
@@ -171,12 +173,13 @@ struct TimeSheet: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.tint(Palette.text) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Set") {
                         model.setReading(total)
                         dismiss()
                     }
+                    .tint(Palette.text)
                     .disabled(total == 0 && model.mode == .countdown)
                 }
             }
