@@ -1,135 +1,152 @@
 import Foundation
 
-/// The timer as a value: its settings and its run. All the time maths lives here and takes `now`
-/// as an argument, so it needs no clock, no screen and no actor, and is tested as plain data
-/// (Tests/Core). `TimerModel` wraps one of these and adds everything that has side effects.
+/// The timer as a value: what it is set to, and the run. Every question about time and every
+/// change takes `now`, so nothing here needs a clock, a screen or an actor.
 ///
-/// Time is derived from wall-clock dates rather than ticked, so every screen showing the timer
-/// agrees, and a run survives the app being suspended or relaunched. Wall-clock on purpose: a
-/// monotonic clock does not survive a relaunch.
+/// Nothing ticks. A run is the date it started and what was counted before that, so every screen
+/// agrees, and a run goes on through the app being suspended, killed or asleep. The dates are
+/// wall-clock ones because no other clock survives a relaunch.
+///
+/// The names and raw values of the stored properties are the save format (`SavedState`).
 struct TimerState: Codable, Equatable, Sendable {
     enum Mode: String, Codable, CaseIterable, Identifiable, Sendable {
-        // The raw values are stored and sent to analytics; `title` is what people read.
         case countdown, stopwatch
 
         var id: Self { self }
-
-        var title: String {
-            switch self {
-            case .countdown: "Countdown"
-            case .stopwatch: "Stopwatch"
-            }
-        }
+        var title: String { self == .countdown ? "Countdown" : "Stopwatch" }
     }
 
+    /// What the colour of the clock says.
     enum Phase: Equatable, Sendable { case normal, warning, overtime }
 
-    /// What a screen needs to draw one frame.
-    struct Snapshot: Equatable, Sendable {
+    /// The timer at one moment, ready to be drawn.
+    struct Reading: Equatable, Sendable {
+        /// `12:35`, `1:02:05`, or `+0:11` past zero.
         var text: String
         var phase: Phase
-        /// 0...1 fraction of the countdown used; nil for the stopwatch.
-        var progress: Double?
-        /// Seconds since the countdown hit zero; nil before that.
-        var overtime: TimeInterval?
+        /// Seconds until zero, negative past it and 0 for a countdown that stops there. Nil for
+        /// a stopwatch, which is not on its way anywhere.
+        var remaining: TimeInterval?
+        /// How much of a countdown is left, 1 to 0. Nil for a stopwatch.
+        var fractionLeft: Double?
     }
 
-    /// The fraction of a countdown after which someone was plainly using it, not poking at the app.
-    static let usedFraction = 0.8
-
-    // MARK: Settings
+    // MARK: What it is set to
 
     private(set) var mode: Mode = .countdown
-    /// The length the countdown was set to. A run can be lengthened or shortened without
-    /// changing it (`extraTime`), so Reset returns to this.
+    /// The length a countdown starts from, and returns to on a reset.
     private(set) var duration: TimeInterval = 5 * 60
-    /// Seconds remaining at which the display turns amber; 0 disables it.
+    /// Seconds left when the clock is to turn amber; 0 for never. `amberAt` is when it does.
     var warnAt: TimeInterval = 60
-    /// Keep counting up in red past zero instead of stopping at 0:00. Only changes what is shown:
-    /// the time counted is kept either way, so flipping it mid-run loses nothing.
+    /// Whether a countdown goes on past zero. It decides what is shown and never what is counted,
+    /// so it can be changed at any moment and loses nothing.
     var countOvertime = true
 
     // MARK: The run
 
-    /// Time added to (or, negative, taken from) this run with the adjust buttons. Reset clears it.
+    /// What this run was given on top of `duration`, or, negative, what it lost.
     private(set) var extraTime: TimeInterval = 0
-    /// When the clock last started running; nil while paused.
+    /// When it last began to count; nil while it does not.
     private(set) var startedAt: Date?
-    /// Time counted before `startedAt`.
+    /// What it had counted before `startedAt`.
     private(set) var banked: TimeInterval = 0
-    /// Whether this run's 80% mark has been reported. Part of the run so it is reset with it.
+    /// Whether this run has been reported as really used (`usedFraction`).
     private(set) var usedMarkReported = false
 
-    // MARK: Reading
+    /// A countdown that gets this far was timing something, not being tried out.
+    static let usedFraction = 0.8
+
+    // MARK: Reading it
 
     /// What this run counts down from.
     var target: TimeInterval { max(duration + extraTime, 0) }
 
-    /// The clock is running underneath. A countdown stopped at zero is still active: see
-    /// `isFinished(at:)`.
-    var isActive: Bool { startedAt != nil }
+    /// When the clock turns amber, in seconds left; 0 for never. Never more than half of the
+    /// length: a one-minute countdown set to turn at a minute would be amber before it started.
+    var amberAt: TimeInterval { min(warnAt, duration / 2) }
 
-    /// Nothing counted and not running: Start begins a new run.
+    /// There is no run: nothing counted, and not counting.
     var isPristine: Bool { startedAt == nil && banked == 0 }
+
+    /// The clock underneath is going. That of a countdown stopped at zero still is.
+    var isActive: Bool { startedAt != nil }
 
     private var stopsAtZero: Bool { mode == .countdown && !countOvertime }
 
-    /// Time counted so far, ignoring the stop at zero.
+    /// Everything counted, whether or not it is shown. A `now` before the start counts nothing.
     private func counted(at now: Date) -> TimeInterval {
-        // `now` can predate `startedAt`: a frame's date is up to one tick older than the tap that
-        // started the timer. Unclamped, the negative difference rounded a fresh 5:00 up to 5:01.
-        banked + (startedAt.map { max(now.timeIntervalSince($0), 0) } ?? 0)
+        guard let startedAt else { return banked }
+        return banked + max(now.timeIntervalSince(startedAt), 0)
     }
 
+    /// The time counted, as shown.
     func elapsed(at now: Date) -> TimeInterval {
-        let counted = counted(at: now)
-        return stopsAtZero ? min(counted, target) : counted
+        stopsAtZero ? min(counted(at: now), target) : counted(at: now)
     }
 
-    /// A countdown that does not count overtime has reached 0:00. The clock underneath is left
-    /// alone, so turning overtime on afterwards shows how late it really is.
+    /// Whether a countdown has reached zero.
+    func isPastZero(at now: Date) -> Bool {
+        mode == .countdown && counted(at: now) >= target
+    }
+
+    /// Whether it has reached zero and stopped there.
     func isFinished(at now: Date) -> Bool {
-        stopsAtZero && !isPristine && counted(at: now) >= target
+        !countOvertime && !isPristine && isPastZero(at: now)
     }
 
-    /// A running countdown has passed its 80% mark.
+    /// Whether the run may be thrown away: it is paused, or it has run out. One that still counts
+    /// is somebody's talk.
+    func canReset(at now: Date) -> Bool {
+        !isPristine && (!isActive || isPastZero(at: now))
+    }
+
+    /// A running countdown is past `usedFraction` of its time.
     func isUsed(at now: Date) -> Bool {
         mode == .countdown && isActive && target > 0 && counted(at: now) >= target * Self.usedFraction
     }
 
-    /// Seconds until the run next changes character with nobody touching it: the 80% mark (until
-    /// reported) or the stop at zero. nil when nothing is pending.
+    func phase(at now: Date) -> Phase {
+        guard mode == .countdown else { return .normal }
+        if isPastZero(at: now) { return .overtime }
+        return target - counted(at: now) <= amberAt ? .warning : .normal
+    }
+
+    func reading(at now: Date) -> Reading {
+        let elapsed = elapsed(at: now)
+        guard mode == .countdown else {
+            return Reading(text: Self.format(elapsed), phase: .normal, remaining: nil, fractionLeft: nil)
+        }
+        let remaining = target - elapsed
+        let text = if remaining > 0 {
+            // Rounded up, so that 5:00 is there to be read at the start and 0:00 is zero.
+            Self.format(remaining.rounded(.up))
+        } else if remaining > -1 {
+            Self.format(0)
+        } else {
+            "+" + Self.format(-remaining)
+        }
+        return Reading(
+            text: text,
+            phase: phase(at: now),
+            remaining: remaining,
+            fractionLeft: target > 0 ? min(max(remaining / target, 0), 1) : 0
+        )
+    }
+
+    /// Seconds until the run becomes something else by itself: used, amber, or out of time. Nil
+    /// when none of those is ahead.
     func secondsToNextEvent(at now: Date) -> TimeInterval? {
         guard mode == .countdown, isActive else { return nil }
-        var marks: [TimeInterval] = []
-        if !usedMarkReported, target > 0 { marks.append(target * Self.usedFraction) }
-        if !countOvertime { marks.append(target) }
+        var moments = [target]
+        if amberAt > 0 { moments.append(target - amberAt) }
+        if !usedMarkReported { moments.append(target * Self.usedFraction) }
         let counted = counted(at: now)
-        return marks.map { $0 - counted }.filter { $0 > 0 }.min()
+        return moments.map { $0 - counted }.filter { $0 > 0 }.min()
     }
 
-    func snapshot(at now: Date) -> Snapshot {
-        let elapsed = elapsed(at: now)
-        switch mode {
-        case .stopwatch:
-            return Snapshot(text: Self.format(elapsed), phase: .normal, progress: nil, overtime: nil)
-        case .countdown:
-            let remaining = target - elapsed
-            let progress = target > 0 ? min(elapsed / target, 1) : 1
-            if remaining > 0 {
-                // Round up so a fresh 5:00 timer reads 5:00, and 0:00 appears exactly at zero.
-                let phase: Phase = remaining <= warnAt ? .warning : .normal
-                return Snapshot(text: Self.format(remaining.rounded(.up)), phase: phase, progress: progress, overtime: nil)
-            }
-            let over = -remaining
-            let text = over < 1 ? Self.format(0) : "+" + Self.format(over)
-            return Snapshot(text: text, phase: .overtime, progress: progress, overtime: over)
-        }
-    }
+    // MARK: Changing it
 
-    // MARK: Changing
-
-    /// Changing mode starts over; setting the mode it already has does nothing.
+    /// Another mode is another timer.
     mutating func setMode(_ new: Mode) {
         guard new != mode else { return }
         reset()
@@ -141,21 +158,19 @@ struct TimerState: Codable, Equatable, Sendable {
         duration = max(seconds, 0)
     }
 
-    /// Starts or resumes. Returns true when this began a new run rather than resuming one. A
-    /// countdown sitting finished at 0:00 starts over from the set duration.
+    /// Starts, or goes on after a pause. A countdown that has stopped at zero starts again from
+    /// its set length. True when this began a new run.
     @discardableResult
     mutating func start(at now: Date) -> Bool {
         if isFinished(at: now) { reset() }
         guard startedAt == nil else { return false }
-        let fresh = banked == 0
         startedAt = now
-        return fresh
+        return banked == 0
     }
 
     mutating func pause(at now: Date) {
-        guard let startedAt else { return }
-        banked += max(now.timeIntervalSince(startedAt), 0)
-        self.startedAt = nil
+        banked = counted(at: now)
+        startedAt = nil
     }
 
     mutating func reset() {
@@ -165,30 +180,37 @@ struct TimerState: Codable, Equatable, Sendable {
         usedMarkReported = false
     }
 
-    /// Countdown only: give this run more or less time. Before anything has been counted there is
-    /// no run to shift, so it edits the set duration itself. Running timers keep running; a target
-    /// pushed below the elapsed time lands in overtime (or at 0:00 if overtime is off).
-    mutating func adjust(by seconds: TimeInterval, at now: Date) {
-        guard mode == .countdown else { return }
-        if stopsAtZero {
-            // Whatever ran past a stopped zero was never shown, so it must not eat into time
-            // added now: +1 min at 0:00 gives a full minute, paused or not.
-            banked = elapsed(at: now)
-            if startedAt != nil { startedAt = now }
-        }
-        if isPristine {
-            duration = max(duration + seconds, 0)
-        } else {
-            extraTime = max(extraTime + seconds, -duration)
+    /// Moves what the clock reads by `seconds`, up or down, without stopping it. Before a
+    /// countdown has started this is its length.
+    mutating func nudge(by seconds: TimeInterval, at now: Date) {
+        settle(at: now)
+        switch mode {
+        case .stopwatch: banked = max(banked + seconds, 0)
+        case .countdown where isPristine: duration = max(duration + seconds, 0)
+        case .countdown: extraTime = max(extraTime + seconds, -duration)
         }
         if stopsAtZero { banked = min(banked, target) }
     }
 
-    /// Shift the time already counted, for a clock that was started late (or early). Works
-    /// mid-run: the running stretch is banked and restarted from now, so the shift lands exactly
-    /// once and a shift below zero stops at 0:00 instead of leaving the clock in debt.
-    mutating func shiftElapsed(by seconds: TimeInterval, at now: Date) {
-        banked = max(elapsed(at: now) + seconds, 0)
+    /// Makes the clock read `seconds` at `now`: time left on a countdown, time gone on a
+    /// stopwatch. It goes on from there if it was running. Before a countdown has started this
+    /// is its length.
+    mutating func setReading(_ seconds: TimeInterval, at now: Date) {
+        let seconds = max(seconds, 0)
+        settle(at: now)
+        switch mode {
+        case .stopwatch: banked = seconds
+        case .countdown where isPristine: duration = seconds
+        case .countdown: extraTime = banked + seconds - duration
+        }
+    }
+
+    /// Banks what has been counted up to now, so that a change to it lands once and at this
+    /// moment. What ran on under a countdown stopped at zero was never shown, and is dropped: a
+    /// minute added at 0:00 is a whole minute.
+    private mutating func settle(at now: Date) {
+        guard !isPristine else { return }
+        banked = elapsed(at: now)
         if startedAt != nil { startedAt = now }
     }
 
@@ -196,19 +218,13 @@ struct TimerState: Codable, Equatable, Sendable {
         usedMarkReported = true
     }
 
-    // MARK: Formatting
+    // MARK: Writing it
 
-    /// `m:ss`, or `h:mm:ss` from an hour up. Whole seconds, truncated.
-    static func format(_ seconds: Int) -> String {
-        let seconds = max(seconds, 0)
-        let h = seconds / 3600, m = seconds / 60 % 60, s = seconds % 60
-        return h > 0
-            ? String(format: "%d:%02d:%02d", h, m, s)
-            : String(format: "%d:%02d", m, s)
-    }
-
+    /// `m:ss`, or `h:mm:ss` from an hour up, in whole seconds, rounded down.
     static func format(_ seconds: TimeInterval) -> String {
-        // Int(_:) traps on NaN and on anything past Int.max; a clock should not be able to crash.
-        format(seconds.isFinite ? Int(min(max(seconds, 0), 359_999_999)) : 0)
+        // `Int(_:)` traps on what it cannot hold, and a clock may not crash.
+        let whole = seconds.isFinite ? Int(min(max(seconds, 0), 359_999_999)) : 0
+        let (h, m, s) = (whole / 3600, whole / 60 % 60, whole % 60)
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
     }
 }

@@ -1,26 +1,27 @@
 import Foundation
 import Observation
 
-/// The one timer every scene renders: `TimerState` plus what is on the display, kept in
-/// `SavedState`, and the side effects that follow from them (saving, analytics, the lock
-/// keepalive, noticing the moments a running countdown changes on its own).
+/// The one timer that every screen shows: a `SavedState`, and what has to happen when it changes.
 ///
-/// Everything it touches outside itself comes in through `Dependencies`, so this file builds and
-/// is tested on Linux with a dictionary for a store and a variable for a clock. The app's own
-/// instance is `TimerModel.shared` (App.swift).
+/// Two rules are kept here, and not left to the controls. A run that is counting cannot be thrown
+/// away: a reset is refused until it is paused or has run out, and a new mode or length until it
+/// has been reset. And a reset can be taken back until something else is started or set.
+///
+/// What it touches comes in through `Dependencies`, so it runs on Linux with a dictionary for a
+/// store and a variable for a clock. The app's own is `TimerModel.shared`.
 @MainActor @Observable
 final class TimerModel {
     typealias Mode = TimerState.Mode
     typealias Phase = TimerState.Phase
-    typealias Snapshot = TimerState.Snapshot
+    typealias Reading = TimerState.Reading
 
     @MainActor
     struct Dependencies {
         var store: any KeyValueStore
         var now: @MainActor () -> Date = { Date() }
         var capture: @MainActor (_ event: String, _ properties: [String: Any]) -> Void = { _, _ in }
-        /// Told whether the app must stay alive in the background. Called again with the same
-        /// answer whenever that is worth re-asserting, so it has to be idempotent.
+        /// Told whether the app has to stay alive in the background, again whenever that is worth
+        /// repeating.
         var keepalive: @MainActor (_ wanted: Bool) -> Void = { _ in }
     }
 
@@ -29,27 +30,24 @@ final class TimerModel {
 
     private let deps: Dependencies
 
-    /// Everything that is saved. Only `update` writes it, which is what keeps saving, the
-    /// finished flag and the wake task from ever being forgotten after a change.
+    /// Everything that is saved. Written by `update` and nowhere else.
     private var state: SavedState
-    private var keepRunning: Bool
 
-    /// Connected display scenes, keyed by scene session ID.
+    /// The run that the last reset threw away.
+    private var discarded: TimerState?
+
+    /// The phase the run is in. It follows from the time like everything else, but a control has
+    /// to hear of it when nothing is touched, so it is kept, and moved on by `wake`.
+    private(set) var phase = Phase.normal
+
+    /// The screens that show the clock, by the identifier of their scene's session.
     private(set) var displays: [String: DisplayKind] = [:]
 
-    /// A countdown that does not count overtime has reached 0:00. Time-derived like everything
-    /// else, but the controls need to be told when it happens, so it is kept as a flag and
-    /// flipped by `wake` at the moment itself.
-    private(set) var isFinished = false
-
-    /// The latest moment the state changed. A frame drawn for an earlier date is drawn for this
-    /// one instead, so a screen ticking slowly cannot show the instant before a change for long.
-    @ObservationIgnored private var lastChange: Date
-
-    /// When this last caught up after time passed with nothing running (`resync`), or was made.
-    /// The screens count their ticks from here, so each catching up starts their tickers over
-    /// from the present instead of leaving them wherever they were before the app was stopped.
+    /// When this last caught up with a clock that had gone on without it. The screens count their
+    /// ticks from here, so that catching up starts their tickers over.
     private(set) var tickingSince: Date
+
+    private var keepRunning: Bool
     @ObservationIgnored private var wake: Task<Void, Never>?
 
     init(_ deps: Dependencies) {
@@ -59,42 +57,149 @@ final class TimerModel {
             .flatMap { try? JSONDecoder().decode(SavedState.self, from: $0) }
         state = saved?.restored(at: now) ?? SavedState(savedAt: now)
         keepRunning = deps.store.bool(forKey: Self.keepRunningKey)
-        lastChange = now
         tickingSince = now
         refresh(at: now)
     }
 
-    // MARK: Settings
+    // MARK: The clock
 
-    /// Changing the mode starts over.
-    var mode: Mode {
-        get { state.timer.mode }
-        set { update { $0.timer.setMode(newValue) } }
+    /// The time on the clock the timer runs on.
+    var now: Date { deps.now() }
+
+    /// The timer at this moment, which is the only moment a screen can ask for. The date that a
+    /// `TimelineView` hands its content is not it: on a device that slept, that one can be stale.
+    var reading: Reading { state.timer.reading(at: deps.now()) }
+
+    var elapsed: TimeInterval { state.timer.elapsed(at: deps.now()) }
+
+    /// How often a screen has something new to draw: all the time while the clock moves, once a
+    /// second for the time of day, and otherwise when something changes, which it hears about.
+    var tickInterval: TimeInterval {
+        if isRunning { return 0.05 }
+        return showClock && !blackout ? 1 : 60
     }
 
-    /// The length the countdown is set to. Change it with `setDuration`, which also resets.
-    var duration: TimeInterval { state.timer.duration }
+    // MARK: The run
 
-    /// Time added to or taken from the current run with `adjust(by:)`; Reset clears it.
+    /// There is no run; the timer can be set up.
+    var isPristine: Bool { state.timer.isPristine }
+
+    /// A countdown reached zero and stopped there.
+    var isFinished: Bool { phase == .overtime && !countOvertime && !isPristine }
+
+    /// Counting, as anyone looking at it would say.
+    var isRunning: Bool { state.timer.isActive && !isFinished }
+
+    var canReset: Bool { !isPristine && (!state.timer.isActive || phase == .overtime) }
+
+    var canUndoReset: Bool { discarded != nil }
+
+    /// Starts, goes on, or starts over from 0:00.
+    func start() {
+        let now = deps.now()
+        var began = false
+        update(at: now) { began = $0.timer.start(at: now) }
+        discarded = nil
+        guard began else { return }
+        capture("timer_started", ["mode": mode.rawValue, "duration_seconds": Int(target)])
+    }
+
+    func pause() {
+        let now = deps.now()
+        update(at: now) { $0.timer.pause(at: now) }
+    }
+
+    func toggle() {
+        // Asked of the clock and not of `phase`, which is only as fresh as the last wake.
+        let now = deps.now()
+        if state.timer.isActive && !state.timer.isFinished(at: now) { pause() } else { start() }
+    }
+
+    /// Throws the run away, unless it is still counting. True if it did.
+    @discardableResult
+    func reset() -> Bool {
+        let now = deps.now()
+        guard state.timer.canReset(at: now) else { return false }
+        let run = state.timer
+        update(at: now) { $0.timer.reset() }
+        discarded = run
+        capture("timer_reset", [:])
+        return true
+    }
+
+    /// Puts back the run that the last reset threw away. One that was counting has gone on
+    /// counting, because a run is a date.
+    func undoReset() {
+        guard let run = discarded else { return }
+        update {
+            // What was set in the meantime stays set.
+            var run = run
+            run.warnAt = $0.timer.warnAt
+            run.countOvertime = $0.timer.countOvertime
+            $0.timer = run
+        }
+        discarded = nil
+        capture("reset_undone", [:])
+    }
+
+    /// More or less time on the clock: time left on a countdown, time gone on a stopwatch.
+    func nudge(by seconds: TimeInterval) {
+        let now = deps.now()
+        update(at: now) { $0.timer.nudge(by: seconds, at: now) }
+    }
+
+    /// Makes the clock read `seconds` now, running or not.
+    func setReading(_ seconds: TimeInterval) {
+        let now = deps.now()
+        if !isPristine { capture("time_set", ["mode": mode.rawValue]) }
+        discarded = nil
+        update(at: now) { $0.timer.setReading(seconds, at: now) }
+    }
+
+    // MARK: What it is set to
+
+    /// Can only be changed while there is no run.
+    var mode: Mode {
+        get { state.timer.mode }
+        set {
+            guard isPristine, newValue != mode else { return }
+            discarded = nil
+            update { $0.timer.setMode(newValue) }
+        }
+    }
+
+    /// The length of a countdown. Can only be changed while there is no run; one that is under
+    /// way is given a new time with `setReading`.
+    var duration: TimeInterval {
+        get { state.timer.duration }
+        set {
+            guard isPristine, newValue != duration else { return }
+            discarded = nil
+            update { $0.timer.setDuration(newValue) }
+        }
+    }
+
     var extraTime: TimeInterval { state.timer.extraTime }
 
-    /// What the current run counts down from: `duration + extraTime`.
+    /// What this run counts down from: the length, and what was added to it since.
     var target: TimeInterval { state.timer.target }
 
-    /// Seconds remaining at which the display turns amber; 0 disables it.
+    /// When the clock is asked to turn amber, in seconds left; 0 for never.
     var warnAt: TimeInterval {
         get { state.timer.warnAt }
         set { update { $0.timer.warnAt = newValue } }
     }
 
-    /// Keep counting up in red past zero instead of stopping at 0:00.
+    /// When it will, which for a short countdown is later.
+    var amberAt: TimeInterval { state.timer.amberAt }
+
     var countOvertime: Bool {
         get { state.timer.countOvertime }
         set { update { $0.timer.countOvertime = newValue } }
     }
 
-    /// Keep counting on a connected display after the top button locks the device. It is a
-    /// decision about the room's hardware, not about one show, so it has no session lifetime.
+    /// Whether a connected display goes on when the device is locked. It is about the room's
+    /// hardware and not about one event, so it is saved by itself and never goes stale.
     var keepRunningWhenLocked: Bool {
         get { keepRunning }
         set {
@@ -105,26 +210,31 @@ final class TimerModel {
         }
     }
 
-    // MARK: What the display shows
+    // MARK: What else is on the screen
 
-    /// The text under the timer. Editing it never puts it on the display; `showMessage` does.
-    /// Clearing it takes it off, so the next message is not typed live in front of the audience.
+    /// The line for the speaker. Writing one does not show it; clearing it takes it off.
     var message: String {
         get { state.message }
         set {
+            let text = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
             update {
-                $0.message = newValue
-                if newValue.isEmpty { $0.showMessage = false }
+                $0.message = text
+                if text.isEmpty { $0.showMessage = false }
             }
         }
     }
 
-    /// Only ever true with a message to show.
+    /// Never true without a message.
     var showMessage: Bool {
         get { state.showMessage }
-        set { update { $0.showMessage = newValue && !$0.message.isEmpty } }
+        set {
+            guard newValue != showMessage, !(newValue && message.isEmpty) else { return }
+            update { $0.showMessage = newValue }
+            if newValue { capture("message_shown", [:]) }
+        }
     }
 
+    /// The time of day.
     var showClock: Bool {
         get { state.showClock }
         set { update { $0.showClock = newValue } }
@@ -135,82 +245,13 @@ final class TimerModel {
         set { update { $0.blackout = newValue } }
     }
 
-    // MARK: The run
+    // MARK: Screens
 
-    /// Counting, as the operator means it: false once a countdown has stopped at 0:00.
-    var isRunning: Bool { state.timer.isActive && !isFinished }
-
-    /// Nothing counted and not running.
-    var isPristine: Bool { state.timer.isPristine }
-
-    /// The time on the clock the timer runs on. A screen draws the timer for this, read at the
-    /// moment it draws. The date its `TimelineView` hands it says only that it is time to draw
-    /// again: the timer counts on the wall clock, which goes on while the device sleeps, and a
-    /// screen drawn for any other date can show a run that stood still for the length of a sleep.
-    var now: Date { deps.now() }
-
-    func elapsed(at date: Date) -> TimeInterval {
-        state.timer.elapsed(at: max(date, lastChange))
+    /// The operator's own device became the screen. It is not one of `displays`, which are what
+    /// the clock is shown on besides it.
+    func filledTheDevice() {
+        capture("full_screen_entered", [:])
     }
-
-    func snapshot(at date: Date) -> Snapshot {
-        state.timer.snapshot(at: max(date, lastChange))
-    }
-
-    /// How often a screen showing this timer has anything new to draw: every frame while it
-    /// runs, once a second for the clock alone, otherwise only when something changes (which
-    /// Observation reports by itself).
-    var tickInterval: TimeInterval {
-        if isRunning { return 0.05 }
-        return state.showClock && !state.blackout ? 1 : 60
-    }
-
-    func toggle() {
-        // Asked of the state rather than of `isFinished`, which is only as fresh as the last wake.
-        let now = deps.now()
-        if state.timer.isActive && !state.timer.isFinished(at: now) { pause() } else { start() }
-    }
-
-    /// Starts or resumes; a countdown finished at 0:00 starts over from the set duration.
-    func start() {
-        let now = deps.now()
-        var fresh = false
-        update(at: now) { fresh = $0.timer.start(at: now) }
-        guard fresh else { return }
-        deps.capture("timer_started", [
-            "display": DisplayKind.audience(of: displays),
-            "mode": mode.rawValue,
-            "duration_seconds": Int(target),
-        ])
-    }
-
-    func pause() {
-        let now = deps.now()
-        update(at: now) { $0.timer.pause(at: now) }
-    }
-
-    func reset() {
-        update { $0.timer.reset() }
-    }
-
-    func setDuration(_ seconds: TimeInterval) {
-        update { $0.timer.setDuration(seconds) }
-    }
-
-    /// Countdown: give this run more or less time (or, before it has started, edit the duration).
-    func adjust(by seconds: TimeInterval) {
-        let now = deps.now()
-        update(at: now) { $0.timer.adjust(by: seconds, at: now) }
-    }
-
-    /// Shift the time already counted, for a stopwatch that was started late. A running one
-    /// keeps running, and a shift below zero stops at 0:00.
-    func shiftElapsed(by seconds: TimeInterval) {
-        let now = deps.now()
-        update(at: now) { $0.timer.shiftElapsed(by: seconds, at: now) }
-    }
-
-    // MARK: Displays
 
     func displayConnected(id: String, kind: DisplayKind) {
         displays[id] = kind
@@ -219,35 +260,25 @@ final class TimerModel {
     }
 
     func displayDisconnected(id: String) {
-        removeDisplays([id])
+        guard displays.removeValue(forKey: id) != nil else { return }
+        deps.capture("display_disconnected", [:])
+        updateKeepalive()
     }
 
-    /// Drop display windows whose scene session no longer exists. A window closed from the app
-    /// switcher or Stage Manager while the app was in the background does not always reach
-    /// `sceneDidDisconnect`; it may only be reported through `didDiscardSceneSessions`, or not at
-    /// all until the sessions are compared on the next activation. Only `.window` entries are
-    /// judged: a mirrored screen's scene is the system's, and it disconnects when the cable does.
+    /// Forgets display windows whose session is gone. A window closed while the app was in the
+    /// background is not always reported. Only windows are judged: a whole display's scene is the
+    /// system's, and goes when the cable does.
     func pruneDisplays(keeping openSessions: Set<String>) {
-        removeDisplays(displays.filter { $0.value == .window && !openSessions.contains($0.key) }.map(\.key))
-    }
-
-    private func removeDisplays(_ ids: [String]) {
-        var removed = false
-        for id in ids where displays.removeValue(forKey: id) != nil {
-            removed = true
-            deps.capture("display_disconnected", [:])
+        for (id, kind) in displays where kind == .window && !openSessions.contains(id) {
+            displayDisconnected(id: id)
         }
-        if removed { updateKeepalive() }
     }
 
-    private func updateKeepalive() {
-        deps.keepalive(keepRunning && !displays.isEmpty)
-    }
+    // MARK: Keeping up
 
-    /// Bring everything derived back in line after time passed without this code running (the app
-    /// was suspended, the device slept): the finished flag, the wake task, the screens' tickers,
-    /// and the keepalive, whose audio can have been interrupted without anything reporting the
-    /// end of the interruption.
+    /// Catches up after a time in which nothing here ran: the app was suspended, or the device
+    /// slept. The keepalive is told again because its audio can have been interrupted and the end
+    /// of that never reported.
     func resync() {
         let now = deps.now()
         tickingSince = now
@@ -255,10 +286,12 @@ final class TimerModel {
         updateKeepalive()
     }
 
-    // MARK: Internals
+    private func updateKeepalive() {
+        deps.keepalive(keepRunning && !displays.isEmpty)
+    }
 
-    /// The only way `state` changes. A change that changes nothing is dropped, so nothing is
-    /// saved and no view is invalidated for it.
+    /// The only way `state` changes, so that no change goes unsaved or leaves `phase` behind. One
+    /// that changes nothing is dropped.
     private func update(at now: Date? = nil, _ change: (inout SavedState) -> Void) {
         let now = now ?? deps.now()
         var next = state
@@ -266,7 +299,6 @@ final class TimerModel {
         guard next != state else { return }
         next.savedAt = now
         state = next
-        lastChange = now
         save()
         refresh(at: now)
     }
@@ -276,39 +308,32 @@ final class TimerModel {
         deps.store.set(data, forKey: Self.stateKey)
     }
 
-    /// Settle what depends on the time as well as on the state, then arrange to be called again
-    /// at the next moment that would change the answer.
+    /// Settles what follows from the time, and asks to be called again at the next moment that
+    /// would change the answer.
     private func refresh(at now: Date) {
-        let finished = state.timer.isFinished(at: now)
-        if finished != isFinished {
-            isFinished = finished
-            lastChange = now
-        }
+        let current = state.timer.phase(at: now)
+        if current != phase { phase = current }
         if !state.timer.usedMarkReported, state.timer.isUsed(at: now) {
-            // Not a change the operator made, so it does not touch `savedAt`.
+            // Nobody touched anything, so `savedAt` stays as it is.
             state.timer.markUsedReported()
             save()
-            deps.capture("timer_used", [
-                "display": DisplayKind.audience(of: displays),
-                "duration_seconds": Int(target),
-            ])
+            capture("timer_used", ["duration_seconds": Int(target)])
         }
         wake?.cancel()
         wake = nil
         guard let delay = state.timer.secondsToNextEvent(at: now) else { return }
         wake = Task { [weak self] in
-            // The sleep is on a monotonic clock and the timer on the wall clock. Should they
-            // disagree, the mark is not reached yet on waking and this simply goes round again;
-            // the floor keeps that from spinning.
+            // A sleep is not measured on the clock the timer runs on. Where the two disagree the
+            // moment has not come yet on waking, and this goes round again; the floor keeps it
+            // from spinning.
             try? await Task.sleep(for: .seconds(max(delay, 0.01)))
             guard let self, !Task.isCancelled else { return }
             self.refresh(at: self.deps.now())
         }
     }
 
-    // MARK: Formatting
-
-    static func format(_ seconds: Int) -> String {
-        TimerState.format(seconds)
+    /// An event, with who could see the clock when it happened.
+    private func capture(_ event: String, _ properties: [String: Any]) {
+        deps.capture(event, properties.merging(["display": DisplayKind.audience(of: displays)]) { own, _ in own })
     }
 }
