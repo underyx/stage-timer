@@ -1,16 +1,14 @@
-/// A screen the audience-facing timer is being drawn on.
+/// A screen, other than the operator's, that the clock is on.
 enum DisplayKind: String, Sendable {
-    /// A physical display in mirroring mode: iPadOS hands us the whole screen.
+    /// A whole display that iOS hands over in place of the mirror image.
     case external
-    /// A regular app window, typically dragged onto an extended display in Stage Manager.
+    /// A window of the app, which the operator drags to an extended display.
     case window
 
-    /// What the audience is looking at, as analytics reports it: "external", "window" or "none".
-    /// With both connected, the mirrored screen wins.
+    /// The word analytics has for who can see the clock. A whole display counts before a window.
     static func audience(of displays: [String: DisplayKind]) -> String {
-        let kinds = Set(displays.values)
-        if kinds.contains(.external) { return DisplayKind.external.rawValue }
-        if kinds.contains(.window) { return DisplayKind.window.rawValue }
+        if displays.values.contains(.external) { return external.rawValue }
+        if displays.values.contains(.window) { return window.rawValue }
         return "none"
     }
 }

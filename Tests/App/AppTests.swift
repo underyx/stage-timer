@@ -37,8 +37,48 @@ struct AppTests {
 
     /// The app's own timer, built on the real store, PostHog and the keepalive.
     @Test func theSharedTimerExistsAndIsReadable() {
-        let model = TimerModel.shared
-        #expect(TimerModel.Mode.allCases.contains(model.mode))
-        #expect(model.snapshot(at: .now).text.contains(":"))
+        #expect(TimerModel.shared.reading.text.contains(":"))
+    }
+}
+
+/// The digits are drawn from outlines, so what a `Text` would see to is checked here.
+struct DigitsTests {
+    private let screen = CGRect(x: 0, y: 0, width: 1280, height: 720)
+
+    private func bounds(_ text: String, widest: String, stacked: Bool = false, in rect: CGRect? = nil) -> CGRect {
+        Digits(text: text, widest: widest, stacked: stacked).path(in: rect ?? screen).boundingRect
+    }
+
+    @Test(arguments: Array("0123456789"))
+    func everyDigitIsThereAndAsTallAsTheOthers(digit: Character) {
+        let height = bounds("\(digit)", widest: "00").height
+        #expect(abs(height / bounds("8", widest: "00").height - 1) < 0.06)
+    }
+
+    /// The size is that of the widest time of the run, so it does not jump at 9:59 or an hour.
+    @Test func theSizeStaysThroughARun() {
+        for (first, second) in [("10:00", "8:08"), ("1:00:00", "58:58")] {
+            let before = bounds(first, widest: first).height
+            #expect(abs(bounds(second, widest: first).height / before - 1) < 0.04)
+        }
+    }
+
+    @Test(arguments: ["5:00", "12:35", "+0:11", "+10:11", "1:29:49", "+1:02:05"], [false, true])
+    func itStaysInItsSpaceAndFillsIt(text: String, stacked: Bool) {
+        let space = stacked ? CGRect(x: 16, y: 100, width: 361, height: 440) : screen
+        let drawn = bounds(text, widest: "5:00", stacked: stacked, in: space)
+        #expect(space.insetBy(dx: -2, dy: -8).contains(drawn), "\(drawn)")
+        #expect(drawn.width > space.width * 0.5 || drawn.height > space.height * 0.9)
+    }
+
+    /// A colon is not a letter: it stands in the middle of the digits.
+    @Test func theColonIsCentred() {
+        let colon = bounds(":", widest: "0")
+        #expect(abs(colon.midY - screen.midY) < 2)
+    }
+
+    @Test func aTallSpaceStacks() {
+        #expect(Digits.stacks(in: CGSize(width: 361, height: 440)))
+        #expect(!Digits.stacks(in: CGSize(width: 1024, height: 768)))
     }
 }

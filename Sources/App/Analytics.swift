@@ -14,8 +14,10 @@ enum Analytics {
         guard let key = Bundle.main.object(forInfoDictionaryKey: "PostHogAPIKey") as? String, !key.isEmpty else { return }
         let config = PostHogConfig(projectToken: key)
         config.captureApplicationLifecycleEvents = true
-        config.captureScreenViews = true
-        config.captureElementInteractions = true
+        // Taps and screens are not captured by themselves: a tap came without the name of its key,
+        // and the events that `TimerModel` sends say what was done.
+        config.captureScreenViews = false
+        config.captureElementInteractions = false
         PostHogSDK.shared.setup(config)
         PostHogSDK.shared.register(["app": "stage-timer"])
     }

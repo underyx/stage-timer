@@ -2,6 +2,34 @@
 
 Measurements, reasons and history that do not fit `CLAUDE.md`. Read on demand.
 
+## What the design holds to (2.0, 2026-12-22)
+
+The app was written again for 2.0, on what the versions before it had taught.
+
+- **The clock is the app.** Up to 1.2 it was a small monitor over a panel of controls. About half
+  of all starts have no second display, so for half of its users that monitor was the screen. Now
+  the clock has all the room there is, the keys float over it, and a tap gives it the whole device.
+- **The field is the time left.** It covers the screen at the start and drains along the longer
+  side, so how much is left can be seen without reading. It took the place of a thin bar.
+- **Narrow digits, and rows of them in a tall space.** Width is what a time runs out of, so of two
+  cuts of the same width the narrower letterform is the taller one. Minutes over seconds makes them
+  nearly twice as large again on a phone held upright.
+- **What cannot be done now is not there.** Two tries at the same problem came before: a tap that
+  wiped a running timer, then a hold for Reset and an alert for the rest. Before a start the deck
+  has the lengths; in a run it has more and less time in the same place; Reset waits for a pause.
+- **What the clock reads can be set** (the pencil), in both modes, for a run started late or a slot
+  that was cut. It sets the time at the moment of the tap on Set, not a difference.
+- **A message is a draft until Done.** It used to be typed live, letter by letter, once it was on
+  the screen.
+
+Lengths that people start (PostHog, October to December 2026, people): 5 min 25, 1 min 12, 2 min 11,
+10 min 10, 20, 30 and 45 min 8 each, 60 min 7, 15 min 6, 3 min 4. All ten presets earn their place,
+and a long tail between 20 and 50 minutes is set by hand.
+
+Taps and screens are no longer captured automatically: the taps carried no key's name. The model
+sends `timer_started`, `timer_used`, `timer_reset`, `reset_undone`, `time_set`, `message_shown`
+(never its words), `full_screen_entered`, and `display_connected` and `display_disconnected`.
+
 ## The timer that stood still while the iPad slept (2026-12-10)
 
 **The report.** A tester on 1.2 (12), on an iPad: the timer pauses when the iPad goes to sleep or
@@ -41,7 +69,7 @@ matters.
 Moving the wall clock is the same thing seen from `Date()`, and not the same thing seen from
 anything that counts on the continuous clock or is told about the backlight.
 
-**What 1.2 (13) does about it.** The views draw for `TimerModel.now`, and `resync()` (every scene
+**What 1.2 (13) does about it.** The views draw for `TimerModel.now` (in 2.0, `TimerModel.reading`), and `resync()` (every scene
 calls it on becoming active) moves `tickingSince`, the date both `TimelineView`s count from, so
 their schedules are rebuilt. `theScreenFollowsAClockThatMovedOnWhileNothingRan` holds the first:
 it moves the timer's own clock ten minutes on under a mounted screen, and on main the picture read

@@ -1,9 +1,13 @@
 # Stage Screen
 
-iPhone and iPad stage timer: the controls stay on the device, a connected display shows only the
-countdown. The App Store name is **Stage Screen**; the repository, target, module and bundle id
-(`dev.bence.stagetimer`, App Store Connect app 6815752916) still say Stage Timer, and the bundle
-id can never change. SwiftUI on UIKit scenes, Swift 6 mode, iOS 17+, one dependency (PostHog).
+iPhone and iPad stage timer: the clock fills the device with the controls over it, and a connected
+display shows only the clock. The App Store name is **Stage Screen**; the repository, target,
+module and bundle id (`dev.bence.stagetimer`, App Store Connect app 6815752916) still say Stage
+Timer, and the bundle id can never change. SwiftUI on UIKit scenes, Swift 6 mode, iOS 17+, one
+dependency (PostHog).
+
+It is a small free tool for somebody running a room whose real job is something else. About half of
+its use is without a second display. NOTES.md has what the design holds to and why.
 
 README.md describes how external displays reach the app; read it before touching the scene code.
 
@@ -26,15 +30,20 @@ job alone says nothing about the app. Say so in the PR if something merged witho
 ## Where the code lives
 
 - `Sources/Core/`: the timer, with nothing of iOS in it. `TimerState` is the timer as a value
-  (every transition takes `now`), `SavedState` is what a relaunch gets back, `TimerModel` is the
-  observable object the views bind to. Root `Package.swift` builds this folder alone.
-- `Sources/App.swift`, `Analytics.swift`, `LockKeepalive.swift`: the app around it. `App.swift`
+  (every question and every change takes `now`), `SavedState` is what a relaunch gets back,
+  `TimerModel` is the observable object the views bind to. Root `Package.swift` builds this folder
+  alone.
+- `Sources/Clock/`: what a clock looks like, on every screen. `Digits` is the time as a shape,
+  `Clock.swift` has the colours of a moment (`Look`), the field that drains (`Field`), the time and
+  the message (`Readout`) and a whole display of them (`RoomView`). `Palette.swift` has the colours
+  and the few animations.
+- `Sources/Controls/`: the operator's side. `ControlView` lays it out, `TopBar.swift` and
+  `Deck.swift` are over and under the clock, `Sheets.swift` is what they put up, `Keys.swift` is
+  the one key style.
+- `Sources/App/`: the app delegate, the scenes, `Analytics`, `LockKeepalive`. `AppDelegate.swift`
   builds `TimerModel.shared` with the real store, PostHog and the keepalive.
-- `Sources/DisplayView.swift`: what the room sees, also the monitor on the control surface.
-  `Sources/ControlView.swift` lays out the operator's side from the pieces in `Sources/Views/`;
-  `Sources/Theme.swift` holds its colours, its two button styles and its animation curves.
 - `Tests/Core/`: the timer's behaviour, on a clock the test moves by hand. `Tests/App/`: what only
-  the built app can answer (Info.plist wiring).
+  the built app can answer (Info.plist wiring, the digits' outlines), and the pictures.
 
 ## CI
 
@@ -67,23 +76,17 @@ to a view, and add a shot for a new state.
 
 **A change that animates is filmed, and the film is read before it ships.** The same tests make one
 change on a mounted view and keep the frames while it settles, in `build/screenshots/motion/<name>/`
-(file names are milliseconds since the change, at a quarter of the app's speed and an eighth for a
-view with glass in it, which takes four times as long to draw: `Motion.slowdown`).
-Build 1.2 (9) went to TestFlight on stills alone, and the owner found three animation glitches in
-ten minutes, each between two stills that looked right. Add a film for anything new that moves. An
-animation that does not come from `Motion` (use `Motion.paced` for a one-off) is not slowed and is
-over in two frames. Still unseen: what a finger adds (a key going down, the hold on Reset), what
-the system animates at its own pace, and haptics.
+(file names are milliseconds since the change; `Motion` is slowed 4 or 8 times meanwhile). Build
+1.2 (9) went to TestFlight on stills alone, and the owner found three animation glitches in ten
+minutes, each between two stills that looked right. An animation that does not come from `Motion`
+is not slowed and is over in two frames. Still unseen: what a finger adds, what the system animates
+at its own pace, and haptics.
 
-**Liquid Glass is only drawn truly on the simulator's own screen.** It is made from what is behind
-it there; past the screen's edge it is given the edge's last column of pixels, and a key showed a
-band of the key beside it. The views drawn are larger than a phone's screen, so `picture` moves a
-view across the screen, waits (glass that has just come onto the screen is not drawn yet: a key was
-dark), and keeps a screenful from each drawing. A film is of one screenful (`part`, the top left one
-unless the film says otherwise), so no frame waits for a move. A size whose monitor would be in two
-pieces, which take long enough apart for the time to change between them, is drawn whole once and
-only its keys again in pieces: `Device.keys` says where they are, and a key moved out of those
-rectangles is drawn wrongly. A device with `glass` off is drawn in one go, as the display is.
+**Liquid Glass is only drawn truly on the simulator's own screen**, because it is made from what is
+behind it there. So `picture` moves a view across that screen and keeps a piece from each drawing,
+and a still is of a stopped clock (`stopped`), or its pieces would show different times. A device
+with `glass` off is drawn in one go: the display, which has none, and every film, whose glass is
+therefore not to be judged.
 
 CI cannot see a real external display, AirPlay, Stage Manager, the lock button or a device asleep.
 A change to the scene code or `LockKeepalive`, or to what happens across a sleep, is unverified
@@ -106,65 +109,43 @@ until someone runs it on hardware, whatever CI says.
 - **`Sources/Core` imports only Foundation and Observation.** One `import UIKit` or `SwiftUI` there
   and the `core` job stops compiling. Whatever the timer needs from outside comes in through
   `TimerModel.Dependencies`; tests build their own `TimerModel`, never `.shared`.
-- **Every change to the timer's state goes through `TimerModel.update`.** It saves, re-derives
-  `isFinished` and reschedules the wake task; a property written around it is not saved and can
-  leave a countdown that never notices it ended.
-- **A view draws the timer for `model.now`, never for the date its `TimelineView` hands it.**
-  A tick is only the reason to draw again. A tester's iPad on 1.2 (12) showed a run that stood
-  still for as long as the iPad slept (2026-12-10); the timer counts on the wall clock and cannot
-  lose a sleep, so the stale time can only have reached the screen through that date. Not
-  reproduced: on a simulator those dates follow a wall clock that is moved under them (NOTES.md),
-  and a simulator cannot sleep. `resync` also starts the tickers over (`tickingSince`). Whether
-  this cured it on the iPad is not known until the tester has run 1.2 (13).
-- **Nothing on the control surface throws a running timer away on one tap.** Reset is held
-  (`Transport`), and a new length or mode asks first once a run has started. A new control that
-  calls `reset()`, `setDuration` or sets `mode` needs the same guard. It asks with an `.alert`,
-  not a `confirmationDialog`: on iOS 26 that is a bubble hanging off the control, and the owner
-  found it read as a tooltip out of place (2026-11-25).
-- **The mode's switch (`ModeSwitch`) is in one of two places, never both**: above the monitor in
-  a tall window, at the top of `SetupPanel` in a wide one (`showsMode`). It was a row in the Setup
-  sheet until the owner did not find it there. A wide window has no header over the monitor.
-- **Gaps between keys are `Theme.keyGap` and `Theme.rowGap`** (12 across, 20 down). At 8 the owner
-  found the keys too densely packed. On a 393 x 852 phone the column and the message card now
-  take 753 of the 759 points there are, so a taller row scrolls the surface.
-- **The control surface is always dark and never follows the system appearance** (`Theme`): it is
-  used in dimmed rooms. Colours come from `Theme`, not from system colours or materials.
-- **Liquid Glass is for a key that sits straight on the ground, and only through `KeyStyle`,
-  `ChipStyle` and `keyGlass`** (`Theme`). Cards, and keys on a card, stay flat fills: glass is for
-  what floats over content, and Apple asks for few of them on screen. The deployment target is
-  still iOS 17, so every use is behind `#available(iOS 26.0, *)` with the flat fill beside it;
-  the `flat-*` screenshots draw that path (`Theme.glass` off), since no simulator in CI runs it.
-- **The display's digits are scaled, not re-set, to make room for a message** (`DisplayView`):
-  a font size does not animate. Their size is worked out for the widest time the run will show,
-  so it does not jump at 9:59; `ems` there is an estimate of SF Rounded's widths.
-- **The display's digits never animate their own place or size; only their colour fades.** They are
-  a mask over the colour, with the animation taken off them, because any animation that reached
-  the text when it changed (the colour fade did) made the new time slide in at an angle.
-- **The display's change of colour is not left to `.animation(_:value:)`.** It arrives on a tick
-  of the `TimelineView`, and with the modifier white to amber at 1:00 faded in one filmed run and
-  cut in the next (cause not found; it may be the filming). `DisplayView` keeps the phase it draws
-  as state and starts the fade with `withAnimation` from `onChange`. Amber to red at zero is no
-  animation at all but a blend by the time past zero: an animation under the overtime pulse,
-  which changes the colour every tick, sent the digits through cyan and green.
-- **Words that change on a key go through `KeyTitle`, and a key's ink through `View.ink`.** Two
-  titles cross-fading in one place were neither for a third of the change, so the old word goes at
-  once and the new one fades in. Ink fading along with a body that turns amber is grey on brown
-  halfway, and an animation scoped to the foreground style did not stop it: `Ink` animates a
-  number along with the body and draws one ink or the other by where the number is. Don't time it
-  with a `Task` instead: a film stalls animations for its first half second and not a clock, so
-  the film showed the ink turning on a body that had not moved.
-- **A control must not change size when its state does.** The Black out key has one title and
-  lays out both of its icons: when it grew to say "Blacked out", its amber fill arrived outside
-  the margin. It now has a fixed width beside Start, the same as Reset's on the other side.
-- **The nudge keys go through `TimerModel.step`**, which disables animations for the change. They
-  repeat while held and, before a start, walk the length across the row of lengths: anything that
-  animates on the length would be restarted several times a second. For the same reason a length
-  that is not in the row lights nothing there: the key at the far end used to light for it, and
-  stepping threw the highlight to that end and back.
+- **Every change to the timer's state goes through `TimerModel.update`.** It saves, moves `phase` on
+  and reschedules the wake task; a property written around it is not saved and can leave a
+  countdown that never notices it ended.
+- **The time is read from `model.reading`, never from the date a `TimelineView` hands over.** A tick
+  is only the reason to draw again. A tester's iPad on 1.2 (12) showed a run that stood still for
+  as long as the iPad slept (2026-12-10); the timer counts on the wall clock and cannot lose a
+  sleep, so the stale time can only have reached the screen through that date. Never reproduced,
+  and whether 1.2 (13) cured it on the iPad is not known (NOTES.md). `resync` also starts the
+  tickers over (`tickingSince`).
+- **A run that is counting cannot be thrown away, and `TimerModel` is where that is kept.** `reset`
+  refuses until the run is paused or past zero, `mode` and `duration` until it has been reset, and
+  the controls for them are not on the screen. So nothing asks "are you sure". A reset can be
+  undone until something else is started or set.
+- **The mode is on the main screen**, over the clock, whenever there is no run. The owner did not
+  find it when it was in a sheet.
+- **The digits are a `Shape`, not a `Text`** (`Digits`). A new time is a new outline, which nothing
+  can animate, while the space they fill can still grow. As text they slid in at an angle whenever
+  something else changed in the same moment, and a font size does not animate at all.
+- **The clock's colours are worked out from the time and never animated** (`Look`). As animations
+  started by a tick they were once a cut and once went through green.
+- **Colour belongs to the clock.** Amber is the last stretch and red is over, so no key is either; a
+  key that is on or is the one to press is paper. (Tints inside sheets are the exception.)
+- **A key does not animate what it says or whether it is lit**, and is the same size in every
+  state. Words that changed under a fading fill could not be read halfway, and the Black out key
+  once grew past the margin.
+- **Gaps between keys are `Spacing`** (12 across, 16 down). At 8 the owner found the keys too
+  densely packed.
+- **The app is always dark and never follows the system appearance**: it is used in dimmed rooms.
+- **Liquid Glass comes only from `onGlass`** (`Keys.swift`), which has the flat fill for iOS 17 and
+  18 beside it. No simulator in CI runs those; the `flat-*` screenshots draw that path
+  (`Glass.isOn` off).
+- **Amber never starts before half of a countdown is gone** (`amberAt`). A one-minute countdown set
+  to turn amber at a minute was amber from the start, and one minute is a common length.
 - **Saved state decodes all or nothing** (`SavedState`, one JSON value in UserDefaults under
   `state`). A new field in `SavedState` or `TimerState` must be optional, or the update that adds
-  it silently resets every user's settings. `TimerState.Mode` raw values are stored and sent to
-  analytics: don't rename them, `title` is the label.
+  it silently resets every user's settings. The property names and `TimerState.Mode` raw values are
+  the format; `SavedStateTests` holds a value that 1.2 (13) stored.
 - **A countdown with overtime off is not running once it reaches 0:00** (`isFinished`), but its
   clock is still counting underneath on purpose: turning overtime on shows how late it really is.
 - **Once shipped, the keepalive runs whenever its setting is on and a display is connected,

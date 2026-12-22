@@ -8,351 +8,229 @@ import UIKit
 /// Draws the real views, in the states a talk goes through, into `build/screenshots/`.
 ///
 /// Nothing is compared, so these cannot fail on a pixel: the pictures are for whoever reviews the
-/// change. Most of this app is written by cloud sessions with no simulator to look at, and CI
-/// uploads the folder so they can see what they built. A simulator shares the Mac's disk, which
-/// is how a test running inside the app can write into the checkout.
+/// change, and CI uploads the folder. Most of this app is written where there is no simulator.
 ///
-/// The sizes are the devices', not the simulator's: the views lay themselves out from the size
-/// they are given, so an iPad is drawn in a window that large on whatever phone the tests run on.
+/// A still is of a stopped clock (`stopped`), so its time is the same in every part of it however
+/// long it takes to draw. A still cannot show how something moves, so what moves is filmed, on a
+/// clock that runs (`running`): `motion/` has a folder of frames for each film.
 ///
-/// A still cannot show a highlight sliding the wrong way, so the changes that animate are filmed
-/// too: `build/screenshots/motion/` has a folder of frames for each. One at a time, because a
-/// film is only as even as the main thread is free.
+/// The sizes are the devices' and not the simulator's: the views are laid out from the size they
+/// are given.
 @MainActor
 @Suite(.serialized)
 struct ScreenshotTests {
-    // MARK: The control surface on a phone
+    // MARK: A phone
 
-    @Test func phoneReady() async throws {
-        try await shoot("phone-1-ready", .phone, ControlView().environment(timer()))
+    @Test func phoneBeforeAStart() async throws {
+        try await shoot("phone-01-ready", .phone, ControlView().environment(stopped()))
+        try await shoot("phone-02-ready-stopwatch", .phone, ControlView().environment(stopped(.stopwatch)))
+        let far = stopped(length: 45 * 60) { $0.message = "Wrap up" }
+        try await shoot("phone-03-ready-45", .phone, ControlView().environment(far))
     }
 
-    @Test func phoneRunning() async throws {
-        let model = timer(length: 20 * 60, elapsed: 7 * 60 + 25.5) {
-            $0.showClock = true
-            $0.displayConnected(id: "shot", kind: .external)
-        }
-        try await shoot("phone-2-running", .phone, ControlView().environment(model))
-    }
-
-    @Test func phoneLastMinuteWithAMessage() async throws {
-        let model = timer(elapsed: 4 * 60 + 23.5) {
+    @Test func phoneDuringARun() async throws {
+        let running = stopped(length: 20 * 60, elapsed: 7 * 60 + 25.5) { $0.displayConnected(id: "shot", kind: .external) }
+        try await shoot("phone-04-running", .phone, ControlView().environment(running))
+        let amber = stopped(elapsed: 4 * 60 + 23.5) {
             $0.message = "Wrap up"
             $0.showMessage = true
             $0.displayConnected(id: "shot", kind: .external)
         }
-        try await shoot("phone-3-last-minute-message", .phone, ControlView().environment(model))
+        try await shoot("phone-05-amber-message", .phone, ControlView().environment(amber))
+        let over = stopped(elapsed: 5 * 60 + 11.5)
+        try await shoot("phone-06-overtime", .phone, ControlView().environment(over))
+        let long = stopped(length: 90 * 60, elapsed: 10.5)
+        try await shoot("phone-07-hours", .phone, ControlView().environment(long))
+        let watch = stopped(.stopwatch, elapsed: 12 * 60 + 34.5)
+        try await shoot("phone-08-stopwatch", .phone, ControlView().environment(watch))
     }
 
-    @Test func phoneOvertime() async throws {
-        let model = timer(elapsed: 5 * 60 + 11.5) {
-            $0.displayConnected(id: "shot", kind: .window)
+    @Test func phoneAtRest() async throws {
+        let paused = stopped(length: 10 * 60, elapsed: 3 * 60 + 12.5) {
+            $0.nudge(by: 60)
+            $0.pause()
         }
-        try await shoot("phone-4-overtime", .phone, ControlView().environment(model))
+        try await shoot("phone-09-paused", .phone, ControlView().environment(paused))
+        paused.reset()
+        try await shoot("phone-10-reset-undo", .phone, ControlView().environment(paused))
+        let finished = stopped(length: 60, elapsed: 75) { $0.countOvertime = false }
+        try await shoot("phone-11-finished", .phone, ControlView().environment(finished))
+        let dark = stopped(elapsed: 100.5) { $0.blackout = true }
+        try await shoot("phone-12-blacked-out", .phone, ControlView().environment(dark))
     }
 
-    @Test func phonePaused() async throws {
-        let model = timer(length: 10 * 60, elapsed: 3 * 60 + 12.5, paused: true)
-        try await shoot("phone-5-paused", .phone, ControlView().environment(model))
-    }
-
-    @Test func phoneFinishedAndBlackedOut() async throws {
-        let finished = timer(length: 60, elapsed: 75) { $0.countOvertime = false }
-        try await shoot("phone-6-finished", .phone, ControlView().environment(finished))
-        let dark = timer(elapsed: 100.5) { $0.blackout = true }
-        try await shoot("phone-7-blacked-out", .phone, ControlView().environment(dark))
-    }
-
-    @Test func phoneStopwatch() async throws {
-        let model = timer(mode: .stopwatch, elapsed: 12 * 60 + 34.5)
-        try await shoot("phone-8-stopwatch", .phone, ControlView().environment(model))
-    }
-
-    /// Setup is a sheet on a phone, and a test has no finger to raise it with: this is the
-    /// sheet's content on the sheet's colours. The mode is not in it: a phone has that above
-    /// the monitor.
-    @Test func phoneSetup() async throws {
-        let panels: [(name: String, mode: TimerModel.Mode)] = [
-            ("phone-9-setup-countdown", .countdown), ("phone-9-setup-stopwatch", .stopwatch),
-        ]
-        for (name, mode) in panels {
-            let panel = ScrollView {
-                SetupPanel(cardFill: Theme.raised, keyFill: Theme.lifted) { _ in }
-                    .padding(16)
-            }
-            .background(Theme.surface)
-            .foregroundStyle(Theme.text)
-            .preferredColorScheme(.dark)
-            try await shoot(name, .phone, panel.environment(timer(mode: mode)))
+    /// The device as the screen.
+    @Test func phoneGivenOverToTheClock() async throws {
+        let running = stopped(length: 20 * 60, elapsed: 7 * 60 + 25.5) { $0.showClock = true }
+        try await shoot("full-phone", .phone, ControlView(fillsDevice: true).environment(running))
+        try await shoot("full-phone-landscape", .phoneLandscape, ControlView(fillsDevice: true).environment(running))
+        let over = stopped(elapsed: 5 * 60 + 11.5) {
+            $0.message = "Wrap up"
+            $0.showMessage = true
         }
+        try await shoot("full-phone-overtime", .phone, ControlView(fillsDevice: true).environment(over))
+        try await shoot("full-ipad-landscape", .tabletLandscape, ControlView(fillsDevice: true).environment(running))
     }
 
-    /// Halfway through a hold on Reset. What says so is on the Start key, where no finger is.
-    @Test func holdingReset() async throws {
-        let row = Transport(holding: true)
-            .padding(16)
-            .frame(maxHeight: .infinity)
-            .background(Theme.ground)
-            .preferredColorScheme(.dark)
-        try await shoot("phone-hold-to-reset", Device(size: CGSize(width: 393, height: 96)), row.environment(timer(elapsed: 30.5)))
-    }
-
-    /// A sheet is put up by the system over the whole window, so these are pictures of a window
-    /// that is the simulator's screen and nothing else: whatever phone the tests run on, with
-    /// its own safe area. They are here for the sheets' material and what stands on it.
+    /// A sheet is put up by the system over a whole window, so these are of the simulator's own
+    /// screen.
     @Test func sheets() async throws {
-        let length = ControlView()
-            .environment(timer())
-            .sheet(isPresented: .constant(true)) {
-                DurationPicker(title: "Length", confirm: "Set", initial: 5 * 60) { _ in }
-            }
-        try await shootWindow("window-length-sheet", length)
-        let elapsed = ControlView()
-            .environment(timer(mode: .stopwatch, elapsed: 61.5))
-            .sheet(isPresented: .constant(true)) {
-                DurationPicker(title: "Adjust stopwatch", relative: true, initial: 0) { _ in }
-            }
-        try await shootWindow("window-elapsed-sheet", elapsed)
-    }
-
-    /// What a new mode asks once a run has started is the system's alert, put up over the whole
-    /// window like a sheet. The switch that asks is the real one, unseen, laid over the surface
-    /// as if Stopwatch had been tapped.
-    @Test func askingBeforeAReset() async throws {
-        let model = timer(length: 20 * 60, elapsed: 7 * 60 + 25.5)
-        let asking = ControlView()
-            .overlay {
-                ModeSwitch(fill: .clear, asking: .stopwatch)
-                    .opacity(0)
-                    .allowsHitTesting(false)
-            }
-            .environment(model)
-        try await shootWindow("window-mode-alert", asking)
-    }
-
-    /// iOS 17 and 18 have no Liquid Glass and get flat keys of the same shapes. No simulator in
-    /// CI runs those systems, so the same views are drawn here with the glass turned off.
-    @Test func withoutGlass() async throws {
-        Theme.glass = false
-        defer { Theme.glass = true }
-        let model = timer(length: 20 * 60, elapsed: 7 * 60 + 25.5) {
-            $0.message = "5 minutes left"
-            $0.displayConnected(id: "shot", kind: .external)
+        func over(_ model: TimerModel, _ sheet: ControlSheet) -> some View {
+            ControlView()
+                .sheet(isPresented: .constant(true)) { SheetContent(sheet: sheet).environment(model) }
+                .environment(model)
         }
-        try await shoot("flat-phone-running", .phone, ControlView().environment(model))
-        try await shoot("flat-phone-ready", .phone, ControlView().environment(timer()))
-        try await shoot("flat-ipad-landscape-running", Device.tabletLandscape.plain, ControlView().environment(model))
+        try await shootWindow("sheet-length", over(stopped(), .time))
+        try await shootWindow("sheet-time-left", over(stopped(length: 20 * 60, elapsed: 445.5), .time))
+        try await shootWindow("sheet-message", over(stopped(), .message))
+        try await shootWindow("sheet-settings", over(stopped(), .settings))
+    }
+
+    /// iOS 17 and 18 have no Liquid Glass, and no simulator in CI runs them.
+    @Test func withoutGlass() async throws {
+        Glass.isOn = false
+        defer { Glass.isOn = true }
+        let running = stopped(length: 20 * 60, elapsed: 7 * 60 + 25.5) { $0.message = "Wrap up" }
+        try await shoot("flat-phone-ready", Device.phone.plain, ControlView().environment(stopped()))
+        try await shoot("flat-phone-running", Device.phone.plain, ControlView().environment(running))
     }
 
     // MARK: Other sizes
 
-    @Test func smallPhone() async throws {
-        let model = timer(elapsed: 62.5) {
+    @Test func otherSizes() async throws {
+        let running = stopped(length: 20 * 60, elapsed: 7 * 60 + 25.5) {
             $0.message = "5 minutes left"
+            $0.displayConnected(id: "shot", kind: .external)
+        }
+        try await shoot("small-phone-ready", .smallPhone, ControlView().environment(stopped()))
+        try await shoot("small-phone-running", .smallPhone, ControlView().environment(running))
+        try await shoot("phone-landscape-ready", .phoneLandscape, ControlView().environment(stopped()))
+        try await shoot("phone-landscape-running", .phoneLandscape, ControlView().environment(running))
+        try await shoot("ipad-landscape-ready", .tabletLandscape, ControlView().environment(stopped()))
+        try await shoot("ipad-landscape-running", .tabletLandscape, ControlView().environment(running))
+        try await shoot("ipad-portrait-running", .tabletPortrait, ControlView().environment(running))
+        let amber = stopped(elapsed: 4 * 60 + 23.5) {
+            $0.message = "Wrap up"
             $0.showMessage = true
-        }
-        try await shoot("small-phone-running", .smallPhone, ControlView().environment(model))
-    }
-
-    @Test func phoneOnItsSide() async throws {
-        let model = timer(length: 20 * 60, elapsed: 7 * 60 + 25.5) {
             $0.displayConnected(id: "shot", kind: .external)
         }
-        try await shoot("phone-landscape-running", .phoneLandscape, ControlView().environment(model))
-    }
-
-    @Test func tablet() async throws {
-        let model = timer(length: 20 * 60, elapsed: 7 * 60 + 25.5) {
-            $0.showClock = true
-            $0.message = "5 minutes left"
-            $0.displayConnected(id: "shot", kind: .external)
-        }
-        try await shoot("ipad-landscape-running", .tabletLandscape, ControlView().environment(model))
-        try await shoot("ipad-portrait-running", .tabletPortrait, ControlView().environment(model))
-        let stopwatch = timer(mode: .stopwatch, elapsed: 61.5)
-        try await shoot("ipad-landscape-stopwatch", .tabletLandscape, ControlView().environment(stopwatch))
+        try await shoot("ipad-landscape-amber-message", .tabletLandscape, ControlView().environment(amber))
     }
 
     // MARK: What the room sees
 
     @Test func screen() async throws {
-        let running = timer(length: 20 * 60, elapsed: 7 * 60 + 25.5) { $0.showClock = true }
-        try await shoot("screen-1-running", .screen, DisplayView().environment(running))
-
-        let message = timer(elapsed: 4 * 60 + 23.5) {
+        let running = stopped(length: 20 * 60, elapsed: 7 * 60 + 25.5) { $0.showClock = true }
+        try await shoot("screen-1-running", .screen, RoomView().environment(running))
+        let short = stopped(elapsed: 40.5) { $0.showClock = true }
+        try await shoot("screen-2-short", .screen, RoomView().environment(short))
+        let message = stopped(elapsed: 4 * 60 + 23.5) {
             $0.message = "Wrap up"
             $0.showMessage = true
         }
-        try await shoot("screen-2-last-minute-message", .screen, DisplayView().environment(message))
-
-        let over = timer(elapsed: 5 * 60 + 11.5)
-        try await shoot("screen-3-overtime", .screen, DisplayView().environment(over))
-
-        let long = timer(length: 90 * 60, elapsed: 10.5) { $0.showClock = true }
-        try await shoot("screen-4-hours", .screen, DisplayView().environment(long))
-
-        let narrow = timer(length: 20 * 60, elapsed: 7 * 60 + 25.5) {
-            $0.message = "Questions"
+        try await shoot("screen-3-amber-message", .screen, RoomView().environment(message))
+        try await shoot("screen-4-overtime", .screen, RoomView().environment(stopped(elapsed: 5 * 60 + 11.5)))
+        let long = stopped(length: 90 * 60, elapsed: 10.5) {
+            $0.showClock = true
+            $0.message = "Please repeat the questions for the people who are watching from home"
             $0.showMessage = true
         }
-        try await shoot("screen-5-four-by-three", Device(size: CGSize(width: 1024, height: 768), scale: 1, glass: false), DisplayView().environment(narrow))
+        try await shoot("screen-5-hours-long-message", .screen, RoomView().environment(long))
+        let square = Device(size: CGSize(width: 1024, height: 768), scale: 1, glass: false)
+        try await shoot("screen-6-four-by-three", square, RoomView().environment(running))
+        try await shoot("screen-7-stopwatch", .screen, RoomView().environment(stopped(.stopwatch, elapsed: 754.5)))
     }
 
     // MARK: The App Store's pictures
 
-    /// The listing's screenshots, at the two sizes App Store Connect asks for (an iPhone of
-    /// 6.9 inches, an iPad of 13), into `build/screenshots/store/`. They are the real views in
-    /// the states worth showing, with the status bar and home indicator a screenshot would
-    /// have drawn over them: a window in a test has neither.
+    /// The listing's screenshots at the sizes App Store Connect asks for (an iPhone of 6.9
+    /// inches, an iPad of 13), with the status bar and home indicator that a window in a test
+    /// does not have.
     @Test func store() async throws {
-        let running = timer(length: 20 * 60, elapsed: 7 * 60 + 25.5) {
-            $0.displayConnected(id: "shot", kind: .external)
-        }
-        let message = timer(length: 20 * 60, elapsed: 15 * 60 + 0.5) {
+        let running = stopped(length: 20 * 60, elapsed: 7 * 60 + 25.5) { $0.displayConnected(id: "shot", kind: .external) }
+        let message = stopped(length: 20 * 60, elapsed: 15 * 60 + 0.5) {
             $0.message = "5 minutes left"
             $0.showMessage = true
             $0.displayConnected(id: "shot", kind: .external)
         }
-        let lastMinute = timer(length: 10 * 60, elapsed: 9 * 60 + 15.5) {
-            $0.message = "Wrap up"
-            $0.showMessage = true
-            $0.displayConnected(id: "shot", kind: .external)
-        }
-        let over = timer(length: 10 * 60, elapsed: 10 * 60 + 42.5) {
-            $0.displayConnected(id: "shot", kind: .external)
-        }
-        let controls: [(name: String, model: TimerModel)] = [
-            ("1-running", running), ("2-message", message), ("3-last-minute", lastMinute), ("4-overtime", over),
-        ]
-        for (name, model) in controls {
+        let amber = stopped(length: 10 * 60, elapsed: 9 * 60 + 15.5) { $0.displayConnected(id: "shot", kind: .external) }
+        let over = stopped(length: 10 * 60, elapsed: 10 * 60 + 42.5) { $0.displayConnected(id: "shot", kind: .external) }
+        for (name, model) in [("1-running", running), ("2-message", message), ("3-last-minute", amber), ("4-overtime", over)] {
             try await shoot("store/iphone-" + name, .storePhone, StoreChrome(tablet: false) { ControlView() }.environment(model))
             try await shoot("store/ipad-" + name, .storeTablet, StoreChrome(tablet: true) { ControlView() }.environment(model))
         }
-        // What the room sees, on the iPad's set as the listing has it today.
-        try await shoot("store/ipad-5-screen", Device.storeTablet.plain, DisplayView().environment(message))
+        try await shoot("store/iphone-5-full", .storePhone, ControlView(fillsDevice: true).environment(running))
+        try await shoot("store/ipad-5-screen", Device.storeTablet.plain, RoomView().environment(message))
     }
 
     // MARK: How it moves
 
-    /// A film of a view with glass in it is of the part of the view that fits the simulator's
-    /// screen (`picture`), so that no frame waits for the view to be moved: the top of a phone
-    /// unless it says otherwise. These are the bottom of a phone, for the message card, and two
-    /// stretches of the rows of keys under an iPad's monitor: 2m to 20m, and the left end of the
-    /// rows, where the Black out key is.
-    private static let phoneFoot = CGRect(x: 0, y: 104, width: 393, height: 748)
-    private static let tabletLengths = CGRect(x: 110, y: 426, width: 354, height: 236)
-    private static let tabletBlackout = CGRect(x: 0, y: 426, width: 354, height: 236)
-
-    @Test func choosingALength() async throws {
-        let short = timer(length: 60)
-        try await film("length-1m-to-10m", .phone, ControlView().environment(short)) { short.setDuration(10 * 60) }
-        let near = timer()
-        try await film("length-5m-to-3m", .phone, ControlView().environment(near)) { near.setDuration(3 * 60) }
-        let far = timer()
-        try await film("ipad-length-5m-to-20m", .tabletLandscape, ControlView().environment(far), part: Self.tabletLengths) { far.setDuration(20 * 60) }
-        // A custom length lights nothing in the row, so there is nowhere for the amber to come from.
-        let custom = timer(length: 7 * 60 + 30)
-        try await film("ipad-length-custom-to-3m", .tabletLandscape, ControlView().environment(custom), part: Self.tabletLengths) { custom.setDuration(3 * 60) }
+    @Test func givingTheDeviceToTheClock() async throws {
+        let model = running(length: 20 * 60, elapsed: 30.5)
+        let finger = Finger()
+        try await film("fill-on", Device.phone.plain, Tapped(finger: finger).environment(model), slowed: 8) { finger.taps += 1 }
+        let pad = running(length: 20 * 60, elapsed: 30.5)
+        try await film("ipad-fill-on", Device.tabletLandscape.plain, Tapped(finger: finger).environment(pad), slowed: 8) { finger.taps += 1 }
     }
 
-    /// Before a start the nudge keys edit the length itself, on and off the lengths in the row.
-    /// `step` is what the keys call.
-    @Test func steppingTheLength() async throws {
-        let off = timer()
-        try await film("step-5m-plus-10s", .phone, ControlView().environment(off)) { off.step(by: 10) }
-        let on = timer(length: 9 * 60)
-        try await film("step-9m-plus-1min", .phone, ControlView().environment(on)) { on.step(by: 60) }
-        let pad = timer()
-        try await film("ipad-step-5m-plus-10s", .tabletLandscape, ControlView().environment(pad), part: Self.tabletLengths) { pad.step(by: 10) }
-        let back = timer(length: 5 * 60 + 10)
-        try await film("ipad-step-back-onto-5m", .tabletLandscape, ControlView().environment(back), part: Self.tabletLengths) { back.step(by: -10) }
+    @Test func startingAndResetting() async throws {
+        let model = running()
+        try await film("start", Device.phone.plain, ControlView().environment(model), slowed: 8) { model.start() }
+        model.pause()
+        try await film("reset", Device.phone.plain, ControlView().environment(model), slowed: 8) { model.reset() }
+        let mode = running()
+        try await film("mode-to-stopwatch", Device.phone.plain, ControlView().environment(mode), slowed: 8) { mode.mode = .stopwatch }
     }
 
-    @Test func blackingOut() async throws {
-        let model = timer(elapsed: 30.5)
-        try await film("blackout-on", .phone, ControlView().environment(model)) { model.blackout = true }
-        try await film("blackout-off", .phone, ControlView().environment(model)) { model.blackout = false }
-        let pad = timer(elapsed: 30.5)
-        try await film("ipad-blackout-on", .tabletLandscape, ControlView().environment(pad), part: Self.tabletBlackout) { pad.blackout = true }
-        let room = timer(elapsed: 30.5)
-        try await film("screen-blackout-on", .screen, DisplayView().environment(room)) { room.blackout = true }
+    @Test func showingAMessageAndBlackingOut() async throws {
+        let model = running(elapsed: 30.5) { $0.message = "Wrap up" }
+        try await film("message-on", Device.phone.plain, ControlView().environment(model), slowed: 8) { model.showMessage = true }
+        let room = running(length: 20 * 60, elapsed: 30.5) { $0.message = "5 minutes left" }
+        try await film("screen-message-on", .screen, RoomView().environment(room)) { room.showMessage = true }
+        try await film("screen-message-off", .screen, RoomView().environment(room)) { room.showMessage = false }
+        try await film("screen-blackout-on", .screen, RoomView().environment(room)) { room.blackout = true }
     }
 
-    @Test func showingAMessage() async throws {
-        let model = timer(elapsed: 30.5) { $0.message = "Wrap up" }
-        try await film("message-on", .phone, ControlView().environment(model), part: Self.phoneFoot) { model.showMessage = true }
-        try await film("message-off", .phone, ControlView().environment(model), part: Self.phoneFoot) { model.showMessage = false }
-        let room = timer(length: 20 * 60, elapsed: 30.5) { $0.message = "5 minutes left" }
-        try await film("screen-message-on", .screen, DisplayView().environment(room)) { room.showMessage = true }
-        try await film("screen-message-off", .screen, DisplayView().environment(room)) { room.showMessage = false }
-    }
-
-    @Test func startingAndStopping() async throws {
-        let model = timer()
-        try await film("start", .phone, ControlView().environment(model)) { model.start() }
-        try await film("pause", .phone, ControlView().environment(model)) { model.pause() }
-        try await film("resume", .phone, ControlView().environment(model)) { model.start() }
-        try await film("reset", .phone, ControlView().environment(model)) { model.reset() }
-    }
-
-    /// The two moments the display changes colour by itself. Nothing is changed by the film:
-    /// the clock gets there, a second or two in. A view takes between one second and three to
-    /// be put up before filming starts, so each timer is started well short of its moment.
+    /// The moments at which the clock changes by itself. The film changes nothing: the time gets
+    /// there a second or two in, and these colours follow the time, at its own pace.
     @Test func runningOut() async throws {
-        let amber = timer(elapsed: 4 * 60 - 3.5)
-        try await film("into-the-last-minute", .phone, ControlView().environment(amber), for: .seconds(6), slowed: slowdown) {}
-        let red = timer(elapsed: 5 * 60 - 3.5)
-        try await film("into-overtime", .phone, ControlView().environment(red), for: .seconds(6), slowed: slowdown) {}
-        let room = timer(elapsed: 5 * 60 - 3.5)
-        try await film("screen-into-overtime", .screen, DisplayView().environment(room), for: .seconds(6)) {}
-        // 10:00 is one digit wider than the 9:59 that follows it a second after the start.
-        let tens = timer(length: 10 * 60)
-        try await film("screen-ten-minutes-to-nine", .screen, DisplayView().environment(tens), for: .seconds(2)) { tens.start() }
-    }
-
-    @Test func settingUp() async throws {
-        let model = timer()
-        try await film("display-connects", .phone, ControlView().environment(model)) {
-            model.displayConnected(id: "shot", kind: .external)
-        }
-        try await film("mode-to-stopwatch", .phone, ControlView().environment(model)) { model.mode = .stopwatch }
-        try await film("mode-to-countdown", .phone, ControlView().environment(model)) { model.mode = .countdown }
-        // Beside the controls the switch is a flat track among the cards, so the glass does not matter.
-        let wide = timer()
-        try await film("ipad-mode-to-stopwatch", Device.tabletLandscape.plain, ControlView().environment(wide)) { wide.mode = .stopwatch }
-        let pad = timer(elapsed: 30.5)
-        try await film("ipad-clock-on", Device.tabletLandscape.plain, ControlView().environment(pad)) { pad.showClock = true }
+        let amber = running(elapsed: 4 * 60 - 3)
+        try await film("screen-into-amber", .screen, RoomView().environment(amber), for: .seconds(4)) {}
+        let red = running(elapsed: 5 * 60 - 3)
+        try await film("screen-into-overtime", .screen, RoomView().environment(red), for: .seconds(6)) {}
+        // 10:00 is a digit wider than the 9:59 that follows it.
+        let tens = running(length: 10 * 60)
+        try await film("screen-ten-to-nine", .screen, RoomView().environment(tens), for: .seconds(2)) { tens.start() }
     }
 
     // MARK: The screen after the device slept
 
-    /// A device that sleeps moves the clock on under a running timer while nothing in the app
-    /// runs, and the screen then has to show the time that really passed. A test cannot put a
-    /// simulator to sleep, so it does to the timer's clock what a sleep does: with the view
-    /// already up, the clock goes ten minutes on, and the timer is told as a scene coming to the
-    /// front tells it. The dates a `TimelineView` hands its content stay where they were, and a
-    /// view that draws the timer for those shows it ten minutes behind (as every build up to
-    /// 1.2 (12) did here; `DisplayView` has why the views read `model.now` instead).
+    /// A sleep moves the clock on under a running timer while nothing in the app runs, and the
+    /// screen then has to show the time that really passed. A test cannot put a simulator to
+    /// sleep, so it does to the timer's clock what a sleep does: with the view already up, the
+    /// clock goes ten minutes on. The dates that a `TimelineView` hands its content stay where
+    /// they were, and a view that draws the timer for those shows it ten minutes behind, as every
+    /// build up to 1.2 (12) did here.
     ///
     /// Three screens in one picture, so that they are drawn in the same moment: a timer started
     /// ten and a half minutes ago, the one that slept through ten of its ten and a half, and one
     /// started half a minute ago. The first two must read the same. The third is ten minutes
-    /// behind them, and is here to show that the comparison can tell.
+    /// behind them, and is there to show that the comparison can tell.
     @Test func theScreenFollowsAClockThatMovedOnWhileNothingRan() async throws {
-        let awake = timer(length: 3600, elapsed: 630.5)
-        let behind = timer(length: 3600, elapsed: 30.5)
+        let awake = running(length: 3600, elapsed: 630.5)
+        let behind = running(length: 3600, elapsed: 30.5)
         let clock = Skew()
         let slept = TimerModel(.init(store: BlankStore(), now: { Date().addingTimeInterval(clock.seconds) }))
-        slept.setDuration(3600)
+        slept.duration = 3600
         clock.seconds = -30.5
         slept.start()
         clock.seconds = 0
         slept.resync()
 
         let screens = HStack(spacing: 0) {
-            DisplayView().environment(awake)
-            DisplayView().environment(slept)
-            DisplayView().environment(behind)
+            RoomView().environment(awake)
+            RoomView().environment(slept)
+            RoomView().environment(behind)
         }
         let device = Device(size: CGSize(width: 3 * 640, height: 360), scale: 1, glass: false)
         let (window, canvas) = try await mount(device, screens)
@@ -421,30 +299,62 @@ private final class Skew {
     var seconds: TimeInterval = 0
 }
 
-/// A timer on the real clock that saves nowhere and reports nothing. `elapsed` is how long ago it
-/// was started: the views draw the timer for its own clock, which is the real one again by the
-/// time they are up, so the run is started on a clock set back by that much rather than waited for.
+/// A timer that saves nowhere and reports nothing, started `elapsed` ago on a clock that then
+/// stands still. `configure` is called last, on the timer as it will be drawn.
 @MainActor
-private func timer(
-    mode: TimerModel.Mode = .countdown,
+private func stopped(
+    _ mode: TimerModel.Mode = .countdown,
     length: TimeInterval = 5 * 60,
     elapsed: TimeInterval? = nil,
-    paused: Bool = false,
     _ configure: (TimerModel) -> Void = { _ in }
 ) -> TimerModel {
+    // The time that the status bar says in the store's pictures.
+    let now = Calendar.current.date(bySettingHour: 9, minute: 41, second: 20, of: Date()) ?? Date()
+    return make(mode, length: length, elapsed: elapsed, clock: { now }, configure)
+}
+
+/// The same on the real clock, for a film.
+@MainActor
+private func running(
+    length: TimeInterval = 5 * 60,
+    elapsed: TimeInterval? = nil,
+    _ configure: (TimerModel) -> Void = { _ in }
+) -> TimerModel {
+    make(.countdown, length: length, elapsed: elapsed, clock: { Date() }, configure)
+}
+
+@MainActor
+private func make(
+    _ mode: TimerModel.Mode, length: TimeInterval, elapsed: TimeInterval?,
+    clock: @escaping @MainActor () -> Date, _ configure: (TimerModel) -> Void
+) -> TimerModel {
     let skew = Skew()
-    let model = TimerModel(.init(store: BlankStore(), now: { Date().addingTimeInterval(skew.seconds) }))
+    let model = TimerModel(.init(store: BlankStore(), now: { clock().addingTimeInterval(skew.seconds) }))
     model.mode = mode
-    if mode == .countdown { model.setDuration(length) }
-    configure(model)
+    model.duration = length
     if let elapsed {
         skew.seconds = -elapsed
         model.start()
         skew.seconds = 0
         model.resync()
-        if paused { model.pause() }
     }
+    configure(model)
     return model
+}
+
+/// Taps the clock. Whether it has the device is the control view's own state, so the film presses
+/// what a keyboard's `f` presses.
+@MainActor @Observable
+private final class Finger {
+    var taps = 0
+}
+
+private struct Tapped: View {
+    var finger: Finger
+
+    var body: some View {
+        ControlView(taps: finger.taps)
+    }
 }
 
 // MARK: - Drawing
@@ -454,17 +364,9 @@ private struct Device {
     var size: CGSize
     var safeArea = EdgeInsets()
     var scale: CGFloat = 2
-    /// Whether the view has Liquid Glass in it, which is only drawn truly on the simulator's
-    /// own screen: such a view is drawn a screenful at a time (`picture`).
+    /// Whether to take the trouble that Liquid Glass needs to be drawn truly (`picture`).
     var glass = true
 
-    /// Where the control surface's glass keys are at this size, for a size whose monitor would
-    /// not fit one piece of a picture (`picture`): the rows under the monitor and, in a tall
-    /// window, the header over it. Worked out from the layout and checked against a picture;
-    /// move a key out of them and it is drawn as glass is off the screen, which is wrongly.
-    var keys: [CGRect]?
-
-    /// The same size for a view, or a film, in which the glass does not matter.
     var plain: Device {
         var device = self
         device.glass = false
@@ -472,30 +374,15 @@ private struct Device {
     }
 
     static let phone = Device(size: CGSize(width: 393, height: 852), safeArea: EdgeInsets(top: 59, leading: 0, bottom: 34, trailing: 0))
-    static let phoneLandscape = Device(
-        size: CGSize(width: 852, height: 393), safeArea: EdgeInsets(top: 0, leading: 59, bottom: 21, trailing: 59),
-        keys: [CGRect(x: 60, y: 156, width: 440, height: 237)]
-    )
+    static let phoneLandscape = Device(size: CGSize(width: 852, height: 393), safeArea: EdgeInsets(top: 0, leading: 59, bottom: 21, trailing: 59))
     static let smallPhone = Device(size: CGSize(width: 375, height: 667), safeArea: EdgeInsets(top: 20, leading: 0, bottom: 0, trailing: 0))
-    static let tabletLandscape = Device(
-        size: CGSize(width: 1180, height: 820), safeArea: EdgeInsets(top: 24, leading: 0, bottom: 20, trailing: 0), scale: 1,
-        keys: [CGRect(x: 0, y: 426, width: 708, height: 236)]
-    )
-    static let tabletPortrait = Device(
-        size: CGSize(width: 820, height: 1180), safeArea: EdgeInsets(top: 24, leading: 0, bottom: 20, trailing: 0), scale: 1,
-        keys: [CGRect(x: 80, y: 14, width: 660, height: 64), CGRect(x: 80, y: 460, width: 660, height: 236)]
-    )
+    static let tabletLandscape = Device(size: CGSize(width: 1180, height: 820), safeArea: EdgeInsets(top: 24, leading: 0, bottom: 20, trailing: 0), scale: 1)
+    static let tabletPortrait = Device(size: CGSize(width: 820, height: 1180), safeArea: EdgeInsets(top: 24, leading: 0, bottom: 20, trailing: 0), scale: 1)
     static let screen = Device(size: CGSize(width: 1280, height: 720), scale: 1, glass: false)
     /// 1320 x 2868, the 6.9 inch iPhone.
-    static let storePhone = Device(
-        size: CGSize(width: 440, height: 956), safeArea: EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0), scale: 3,
-        keys: [CGRect(x: 0, y: 54, width: 440, height: 58), CGRect(x: 0, y: 372, width: 440, height: 228)]
-    )
+    static let storePhone = Device(size: CGSize(width: 440, height: 956), safeArea: EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0), scale: 3)
     /// 2752 x 2064, the 13 inch iPad on its side.
-    static let storeTablet = Device(
-        size: CGSize(width: 1376, height: 1032), safeArea: EdgeInsets(top: 24, leading: 0, bottom: 20, trailing: 0), scale: 2,
-        keys: [CGRect(x: 0, y: 492, width: 826, height: 236)]
-    )
+    static let storeTablet = Device(size: CGSize(width: 1376, height: 1032), safeArea: EdgeInsets(top: 24, leading: 0, bottom: 20, trailing: 0), scale: 2)
 }
 
 private let folder = URL(fileURLWithPath: #filePath)
@@ -558,81 +445,54 @@ private func mount(_ device: Device, _ view: some View) async throws -> (window:
     return (window, host.view)
 }
 
-/// The part of a view that one drawing covers when it starts at the view's top left corner: all
-/// of a view that fits the stage, and otherwise the stage less the fringe.
-@MainActor
-private func firstPart(of canvas: UIView, _ device: Device) -> CGRect {
-    guard device.glass, let window = canvas.window else { return CGRect(origin: .zero, size: device.size) }
-    let stage = onScreen(in: window)
-    return CGRect(
-        x: 0, y: 0,
-        width: device.size.width <= stage.width ? device.size.width : stage.width - fringe,
-        height: device.size.height <= stage.height ? device.size.height : stage.height - fringe
-    )
-}
-
-/// A picture of a view, or of `part` of it for a film.
+/// A picture of a view.
 ///
-/// A view with glass in it is moved so that each piece of it in turn is on the stage, a fringe
-/// inside the stage's edge wherever the view goes on past it, and only that piece is kept from
-/// each drawing. Glass that has just come onto the screen is not drawn yet in the same moment,
-/// so every move is followed by a wait. That takes long enough for the time on the monitor to
-/// change between two pieces, which is why a device whose monitor would be in more than one
-/// piece says where its keys are (`Device.keys`): it is drawn whole once, and the keys alone
-/// are drawn again in pieces over that.
+/// Glass is made from what is behind it on the simulator's own screen. So a view with glass in it
+/// is moved until each piece of it in turn is on the stage, a fringe inside the stage's edge
+/// wherever the view goes on past it, and only that piece is kept from each drawing. Glass that
+/// has just come onto the screen is not drawn yet in the same moment, so every move is followed by
+/// a wait. The clock in a still stands, so the pieces agree.
 @MainActor
-private func picture(of canvas: UIView, _ device: Device, part: CGRect? = nil) async -> UIImage {
+private func picture(of canvas: UIView, _ device: Device) async -> UIImage {
     let format = UIGraphicsImageRendererFormat()
     format.scale = device.scale
     format.opaque = true
     let bounds = CGRect(origin: .zero, size: device.size)
-    let stage = canvas.window.map { onScreen(in: $0) } ?? bounds
     func draw(_ rect: CGRect) -> UIImage {
         UIGraphicsImageRenderer(bounds: rect, format: format).image { _ in
             canvas.drawHierarchy(in: bounds, afterScreenUpdates: true)
         }
     }
-    guard device.glass else {
-        return draw(part ?? bounds)
-    }
+    guard device.glass, let window = canvas.window else { return draw(bounds) }
 
-    var whole: UIImage?
-    var regions = [part ?? bounds]
-    if part == nil, let keys = device.keys {
-        canvas.frame.origin = stage.origin
-        whole = draw(bounds)
-        regions = keys.map { $0.intersection(bounds) }
+    let stage = onScreen(in: window)
+    /// The pieces along one side: where each starts, how long it is, and what is left before it.
+    func cut(_ length: CGFloat, _ room: CGFloat) -> [(start: CGFloat, length: CGFloat, lead: CGFloat)] {
+        var pieces = [(start: CGFloat, length: CGFloat, lead: CGFloat)]()
+        var start: CGFloat = 0
+        while start < length {
+            let lead = start == 0 ? 0 : fringe
+            let rest = length - start
+            let piece = rest <= room - lead ? rest : room - lead - fringe
+            pieces.append((start, piece, lead))
+            start += piece
+        }
+        return pieces
     }
     var pieces = [(rect: CGRect, image: UIImage)]()
-    for region in regions {
-        var y = region.minY
-        while y < region.maxY {
-            let top = y == 0 ? 0 : fringe
-            let height = y + stage.height - top >= bounds.maxY ? region.maxY - y : min(stage.height - top - fringe, region.maxY - y)
-            var x = region.minX
-            while x < region.maxX {
-                let lead = x == 0 ? 0 : fringe
-                let width = x + stage.width - lead >= bounds.maxX ? region.maxX - x : min(stage.width - lead - fringe, region.maxX - x)
-                let origin = CGPoint(x: stage.minX + lead - x, y: stage.minY + top - y)
-                if canvas.frame.origin != origin {
-                    canvas.frame.origin = origin
-                    try? await Task.sleep(for: .milliseconds(150))
-                }
-                let rect = CGRect(x: x, y: y, width: width, height: height)
-                pieces.append((rect, draw(rect)))
-                x += width
+    for row in cut(bounds.height, stage.height) {
+        for column in cut(bounds.width, stage.width) {
+            let origin = CGPoint(x: stage.minX + column.lead - column.start, y: stage.minY + row.lead - row.start)
+            if canvas.frame.origin != origin {
+                canvas.frame.origin = origin
+                try? await Task.sleep(for: .milliseconds(150))
             }
-            y += height
+            let rect = CGRect(x: column.start, y: row.start, width: column.length, height: row.length)
+            pieces.append((rect, draw(rect)))
         }
     }
-    if whole == nil, pieces.count == 1, pieces[0].rect == (part ?? bounds) {
-        return pieces[0].image
-    }
-    return UIGraphicsImageRenderer(bounds: part ?? bounds, format: format).image { _ in
-        whole?.draw(in: bounds)
-        for piece in pieces {
-            piece.image.draw(in: piece.rect)
-        }
+    return UIGraphicsImageRenderer(bounds: bounds, format: format).image { _ in
+        for piece in pieces { piece.image.draw(in: piece.rect) }
     }
 }
 
@@ -647,11 +507,9 @@ private func shoot(_ name: String, _ device: Device, _ view: some View) async th
     let (window, canvas) = try await mount(device, view)
     let image = await picture(of: canvas, device)
     strike(window)
-
     let file = folder.appendingPathComponent(name + ".png")
     try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-    let png = try #require(image.pngData())
-    try png.write(to: file)
+    try #require(image.pngData()).write(to: file)
 }
 
 /// A picture of a whole window with `view` in it, for what the system puts up over a view.
@@ -732,49 +590,33 @@ private struct StoreChrome<Content: View>: View {
     }
 }
 
-/// How much slower than life a film is taken. A frame of a view with no glass in it takes the
-/// simulator in CI about an eighth of a second to draw, so at full speed a third-of-a-second
-/// glide is two frames; slowed, the same curve is a dozen. A frame with glass in it takes about
-/// half a second, so those films are slowed twice as much again and run longer.
-private let slowdown = 4.0
-private let glassSlowdown = 8.0
-
-/// Films a change: the view is put up, `change` is made, and a frame is kept as often as one
-/// can be drawn until `length` has passed. The frames go to `motion/<name>/`, each named for the
-/// milliseconds since the change (divide by the slowdown for the app's own time: 8 for a view
-/// with glass in it unless the film says otherwise, 4 for the rest), after one of how it stood
-/// before.
+/// Films a change: the view is put up, `change` is made, and a frame is kept as often as one can
+/// be drawn until `length` has passed. The frames go to `motion/<name>/`, named for the
+/// milliseconds since the change, after one of how it stood before.
 ///
-/// The change is made on the model, as a key's action makes it. What a finger adds (a key going
-/// down under it, a hold) is not in these, and neither is anything the system animates at its
-/// own pace (a symbol redrawing, a sheet). The countdown itself keeps real time.
+/// `slowed` is how much slower than life `Motion` goes meanwhile. The simulator in CI draws a frame
+/// of the display in an eighth of a second and one with glass in it in half a second, so at full
+/// speed a change would be over in two. What the system animates, what a finger does, and the
+/// clock and its colours keep real time. Glass is not drawn truly in a film.
 @MainActor
 private func film(
-    _ name: String,
-    _ device: Device,
-    _ view: some View,
-    part: CGRect? = nil,
-    for length: Duration? = nil,
-    slowed: Double? = nil,
-    _ change: @MainActor () -> Void
+    _ name: String, _ device: Device, _ view: some View,
+    for length: Duration? = nil, slowed: Double = 4, _ change: @MainActor () -> Void
 ) async throws {
     let (window, canvas) = try await mount(device, view)
-    let part = part ?? firstPart(of: canvas, device)
-    let pace = slowed ?? (device.glass ? glassSlowdown : slowdown)
-    let filmed = length ?? .milliseconds(pace > slowdown ? 5200 : 3200)
-    Motion.slowdown = pace
+    let filmed = length ?? .milliseconds(slowed > 4 ? 5000 : 3000)
+    Motion.slowdown = slowed
     defer { Motion.slowdown = 1 }
-    var frames = [(name: String, image: UIImage)]()
-    frames.append(("0000-before", await picture(of: canvas, device, part: part)))
+    var frames = [(name: "0000-before", image: await picture(of: canvas, device))]
     let clock = ContinuousClock()
     let start = clock.now
     change()
     while clock.now - start < filmed {
-        // Gives the main thread back, so the next frame of the animation is worked out.
+        // Gives the main thread back, so that the next frame of the animation is worked out.
         try await Task.sleep(for: .milliseconds(12))
         let passed = (clock.now - start).components
         let milliseconds = Int(passed.seconds) * 1000 + Int(passed.attoseconds / 1_000_000_000_000_000)
-        frames.append((String(format: "%04d", milliseconds), await picture(of: canvas, device, part: part)))
+        frames.append((String(format: "%04d", milliseconds), await picture(of: canvas, device)))
     }
     strike(window)
 
@@ -782,8 +624,7 @@ private func film(
     try? FileManager.default.removeItem(at: reel)
     try FileManager.default.createDirectory(at: reel, withIntermediateDirectories: true)
     for frame in frames {
-        let jpeg = try #require(frame.image.jpegData(compressionQuality: 0.85))
-        try jpeg.write(to: reel.appendingPathComponent(frame.name + ".jpg"))
+        try #require(frame.image.jpegData(compressionQuality: 0.85)).write(to: reel.appendingPathComponent(frame.name + ".jpg"))
     }
 }
 

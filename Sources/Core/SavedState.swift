@@ -1,21 +1,13 @@
 import Foundation
 
-/// Everything worth getting back when the app is relaunched, stored as one JSON value. iOS kills
-/// a backgrounded app whenever it wants the memory (the operator switching to their slides is
-/// enough), and since the timer is derived from dates, putting `startedAt` back is all it takes
-/// for a relaunch to show the countdown as if nothing had happened.
+/// Everything a relaunch gets back, stored as one JSON value on every change. iOS kills an app in
+/// the background whenever it wants the memory, and the operator looking something up is enough.
 ///
-/// Two lifetimes live in here. Settings (mode, duration, amber threshold, overtime, the message
-/// text, the clock) always come back. The session (a running clock, and whether the message or
-/// the blackout is up) comes back only while it is plausibly the same event; see `restored(at:)`.
-///
-/// Decoding is all or nothing: a value this version cannot read is dropped and the app starts
-/// from defaults. A field added later must be optional or it will discard everyone's settings.
+/// **This is a file format.** Versions from 1.2 (9) on have written it. It decodes whole or not at
+/// all, so a property added here or in `TimerState` has to be optional: without that, the update
+/// that brings it silently discards everyone's settings. `SavedStateTests` holds a stored value.
 struct SavedState: Codable, Equatable, Sendable {
-    /// How long after the last change a session is still picked up where it was left.
-    static let sessionLifetime: TimeInterval = 12 * 60 * 60
-
-    /// When anything in here last changed. Not when the app died, which nothing can record.
+    /// When anything in here last changed.
     var savedAt: Date
     var timer = TimerState()
     var message = ""
@@ -23,15 +15,18 @@ struct SavedState: Codable, Equatable, Sendable {
     var showClock = false
     var blackout = false
 
-    /// What a launch at `now` should come back to: everything if the last change was within
-    /// `sessionLifetime`. Twelve hours covers a conference day. Past that, a clock left running is
-    /// reset, so yesterday's forgotten countdown does not greet the next morning as +14:00:00 in
-    /// red, and the message and blackout come off the display. A paused time is kept however old:
-    /// it misleads nobody, and a stopwatch total may be the thing someone came back for. A save
-    /// from the future (the device clock was moved back) is as untrustworthy as an old one.
+    /// How long after its last change a session is still taken for the same event.
+    static let sessionLifetime: TimeInterval = 12 * 60 * 60
+
+    /// What a launch at `now` comes back to. Within `sessionLifetime`, everything. After it, the
+    /// settings: a clock left running is reset, so that yesterday's countdown does not greet the
+    /// morning fourteen hours over, and nothing is left on or over the screen. A paused time is
+    /// kept however old it is, because somebody may have come back for it.
+    ///
+    /// A save from the future means the device's clock was moved, and is treated as an old one.
     func restored(at now: Date) -> SavedState {
         let age = now.timeIntervalSince(savedAt)
-        if age >= -60 && age <= Self.sessionLifetime { return self }
+        guard age < -60 || age > Self.sessionLifetime else { return self }
         var stale = self
         if stale.timer.isActive { stale.timer.reset() }
         stale.showMessage = false
@@ -40,7 +35,7 @@ struct SavedState: Codable, Equatable, Sendable {
     }
 }
 
-/// The slice of `UserDefaults` the model uses, so tests can hand it a dictionary instead.
+/// As much of `UserDefaults` as the timer needs, so that a test can pass a dictionary.
 protocol KeyValueStore: AnyObject {
     func data(forKey defaultName: String) -> Data?
     func bool(forKey defaultName: String) -> Bool
