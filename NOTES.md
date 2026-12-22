@@ -9,11 +9,12 @@ The app was written again for 2.0, on what the versions before it had taught.
 - **The clock is the app.** Up to 1.2 it was a small monitor over a panel of controls. About half
   of all starts have no second display, so for half of its users that monitor was the screen. Now
   the clock has all the room there is, the keys float over it, and a tap gives it the whole device.
-- **The field is the time left.** It covers the screen at the start and drains along the longer
-  side, so how much is left can be seen without reading. It took the place of a thin bar.
-- **Narrow digits, and rows of them in a tall space.** Width is what a time runs out of, so of two
-  cuts of the same width the narrower letterform is the taller one. Minutes over seconds makes them
-  nearly twice as large again on a phone held upright.
+- **No progress indicator.** 2.0 (14) had the background drain along the longer side as the time
+  ran, in place of the thin bar before it. The owner liked neither it nor the need for one
+  (2026-12-22): the time says what is left, amber that it is nearly over, red that it is.
+- **Rows of digits in a tall space.** Minutes over seconds makes them nearly twice as large on a
+  phone held upright. 2.0 (14) set them in the system font's compressed bold, for height, and the
+  owner found it too much like Impact. Of standard, rounded and lightly condensed they took rounded.
 - **What cannot be done now is not there.** Two tries at the same problem came before: a tap that
   wiped a running timer, then a hold for Reset and an alert for the rest. Before a start the deck
   has the lengths; in a run it has more and less time in the same place; Reset waits for a pause.

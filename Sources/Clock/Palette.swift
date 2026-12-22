@@ -27,10 +27,7 @@ enum Palette {
     static let amber = Tone(1, 0.76, 0.1)
     static let white = Tone(1, 1, 1)
 
-    /// What the clock stands on, for as much of the time as is left. Dark enough for the digits
-    /// to be read across its edge, and no more than a projector can show against black.
-    static let field = Tone(0.15, 0.142, 0.13)
-    static let amberField = Tone(0.33, 0.2, 0.02)
+    /// What the clock stands on past zero, and what that pulses to.
     static let redField = Tone(0.63, 0.075, 0.06)
     static let redPulse = Tone(0.9, 0.15, 0.11)
 

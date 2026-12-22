@@ -4,13 +4,12 @@ import UIKit
 
 /// The time, as large as it goes in the space it is given.
 ///
-/// It is a shape, made of the outlines of the system font's narrowest cut, and not a `Text`:
+/// It is a shape, made of the outlines of the rounded system font, and not a `Text`:
 /// - it fills its space by the height of the digits themselves, not by a line of type around them;
 /// - a new time is a new outline and nothing can animate it, while the space can still grow and
 ///   shrink smoothly and the digits with it, sharp at every size;
 /// - every digit has the same width, so nothing shifts from one second to the next.
 ///
-/// Width is what a time runs out of on a screen, so the narrow cut makes for the tallest digits.
 /// In a tall space the hours, minutes and seconds go under one another, which on a phone held
 /// upright makes them nearly twice as large.
 struct Digits: Shape {
@@ -61,7 +60,7 @@ private struct Block {
     var height: CGFloat = 1
 
     /// Between two rows.
-    private static let gap: CGFloat = 0.14
+    private static let gap: CGFloat = 0.2
     /// The sign of a stacked time, against its digits.
     private static let signScale: CGFloat = 0.5
 
@@ -115,7 +114,8 @@ private enum Typeface {
     static let digitWidth = glyphs["0"]?.width ?? 1
 
     static let glyphs: [Character: Glyph] = {
-        let system = UIFont.systemFont(ofSize: 1000, weight: .bold, width: .compressed)
+        let plain = UIFont.systemFont(ofSize: 1000, weight: .semibold)
+        let system = plain.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: 1000) } ?? plain
         let font = system as CTFont
         let unit = 1 / system.capHeight
 

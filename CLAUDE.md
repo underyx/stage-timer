@@ -34,7 +34,7 @@ job alone says nothing about the app. Say so in the PR if something merged witho
   `TimerModel` is the observable object the views bind to. Root `Package.swift` builds this folder
   alone.
 - `Sources/Clock/`: what a clock looks like, on every screen. `Digits` is the time as a shape,
-  `Clock.swift` has the colours of a moment (`Look`), the field that drains (`Field`), the time and
+  `Clock.swift` has the colours of a moment (`Look`), what it stands on (`Backdrop`), the time and
   the message (`Readout`) and a whole display of them (`RoomView`). `Palette.swift` has the colours
   and the few animations.
 - `Sources/Controls/`: the operator's side. `ControlView` lays it out, `TopBar.swift` and
