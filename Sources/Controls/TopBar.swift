@@ -133,7 +133,7 @@ struct Caption: View {
     private struct Line: View {
         @Environment(TimerModel.self) private var model
         var remark: Remark
-        /// Only a reason to draw again, as in `Field`.
+        /// Only a reason to draw again, as in `Backdrop`.
         let tick: Date
 
         var body: some View {

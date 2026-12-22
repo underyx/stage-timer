@@ -163,6 +163,17 @@ struct ScreenshotTests {
         try await shoot("store/ipad-5-screen", Device.storeTablet.plain, RoomView().environment(message))
     }
 
+    // MARK: Which cut of the font
+
+    @Test(arguments: Cut.allCases) func digits(in cut: Cut) async throws {
+        Cut.current = cut
+        defer { Cut.current = .standard }
+        let running = stopped(length: 20 * 60, elapsed: 7 * 60 + 25.5) { $0.displayConnected(id: "shot", kind: .external) }
+        try await shoot("fonts/\(cut.rawValue)-phone", .phone, ControlView().environment(running))
+        try await shoot("fonts/\(cut.rawValue)-ipad", .tabletLandscape, ControlView().environment(running))
+        try await shoot("fonts/\(cut.rawValue)-screen", .screen, RoomView().environment(running))
+    }
+
     // MARK: How it moves
 
     @Test func givingTheDeviceToTheClock() async throws {

@@ -13,7 +13,7 @@ enum Audience {
 struct RoomView: View {
     var body: some View {
         ZStack {
-            Field(audience: .room).ignoresSafeArea()
+            Backdrop(audience: .room).ignoresSafeArea()
             Readout(audience: .room)
         }
         .background(Color.black.ignoresSafeArea())
@@ -31,8 +31,6 @@ struct RoomView: View {
 struct Look {
     /// What the digits are filled with.
     var digits: Tone
-    /// What the time left stands on.
-    var field: Tone
     /// What covers everything past zero, and how much of it there is, 0 to 1.
     var flood: Tone
     var flooded: Double
@@ -58,7 +56,6 @@ struct Look {
             }
         }
         digits = Palette.paper.mixed(with: Palette.amber, amber).mixed(with: Palette.white, red)
-        field = Palette.field.mixed(with: Palette.amberField, amber)
         flood = Palette.redField.mixed(with: Palette.redPulse, pulse)
         flooded = red
     }
@@ -69,25 +66,21 @@ struct Look {
     }
 }
 
-// MARK: - The time left, as an area
+// MARK: - What the clock stands on
 
-/// What the clock stands on: a field that covers the screen when a countdown starts and drains as
-/// it runs. How much time is left can be seen without reading, from the far end of a room.
-///
-/// It drains along the longer side: to the left on a wide screen, down on a tall one. Past zero
-/// the whole screen is red.
-struct Field: View {
+/// Black, until a countdown is over: past zero the whole screen is red.
+struct Backdrop: View {
     @Environment(TimerModel.self) private var model
     var audience: Audience
 
     var body: some View {
         TimelineView(.periodic(from: model.tickingSince, by: model.tickInterval)) { tick in
-            Level(audience: audience, tick: tick.date)
+            Contents(audience: audience, tick: tick.date)
         }
         .accessibilityHidden(true)
     }
 
-    private struct Level: View {
+    private struct Contents: View {
         @Environment(TimerModel.self) private var model
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         var audience: Audience
@@ -95,43 +88,13 @@ struct Field: View {
         let tick: Date
 
         var body: some View {
-            let reading = model.reading
-            let look = Look(model, reading, still: reduceMotion)
+            let look = Look(model, model.reading, still: reduceMotion)
             ZStack {
                 Palette.black.color
-                if let left = reading.fractionLeft {
-                    Filled(fraction: left).fill(look.field.color)
-                    if left > 0, left < 1 {
-                        // Fainter where it passes behind words, which it would otherwise strike through.
-                        Edge(fraction: left).fill(look.digits.color.opacity(audience == .room ? 0.5 : 0.25))
-                    }
-                }
                 look.flood.color.opacity(look.flooded)
                 Color.black.opacity(model.blackout ? (audience == .room ? 1 : 0.8) : 0)
             }
             .animation(Motion.fade, value: model.blackout)
-        }
-    }
-
-    private struct Filled: Shape {
-        var fraction: Double
-
-        func path(in rect: CGRect) -> Path {
-            Path(rect.width > rect.height
-                ? CGRect(x: rect.minX, y: rect.minY, width: rect.width * fraction, height: rect.height)
-                : CGRect(x: rect.minX, y: rect.maxY - rect.height * fraction, width: rect.width, height: rect.height * fraction))
-        }
-    }
-
-    /// The line the time has got to. It is what moves, and the field alone is too dark to see it.
-    private struct Edge: Shape {
-        var fraction: Double
-
-        func path(in rect: CGRect) -> Path {
-            let line = max(min(rect.width, rect.height) * 0.003, 1.5)
-            return Path(rect.width > rect.height
-                ? CGRect(x: rect.minX + rect.width * fraction - line, y: rect.minY, width: line, height: rect.height)
-                : CGRect(x: rect.minX, y: rect.maxY - rect.height * fraction, width: rect.width, height: line))
         }
     }
 }
@@ -153,7 +116,7 @@ struct Readout: View {
         @Environment(TimerModel.self) private var model
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         var audience: Audience
-        /// Only a reason to draw again, as in `Field`.
+        /// Only a reason to draw again, as in `Backdrop`.
         let tick: Date
 
         var body: some View {

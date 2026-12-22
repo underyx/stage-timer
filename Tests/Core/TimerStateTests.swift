@@ -45,7 +45,7 @@ private func stopwatch(started: Bool = true) -> TimerState {
     @Test func aFreshOneReadsItsLength() {
         let timer = countdown(started: false)
         #expect(timer.isPristine)
-        #expect(timer.reading(at: t0) == .init(text: "5:00", phase: .normal, remaining: 300, fractionLeft: 1))
+        #expect(timer.reading(at: t0) == .init(text: "5:00", phase: .normal, remaining: 300))
     }
 
     @Test func aMomentBeforeTheStartCountsNothing() {
@@ -61,13 +61,13 @@ private func stopwatch(started: Bool = true) -> TimerState {
         #expect(timer.reading(at: at(1)).text == "4:59")
         #expect(timer.reading(at: at(299.5)).text == "0:01")
         #expect(timer.reading(at: at(300)).text == "0:00")
-        #expect(timer.reading(at: at(75)).fractionLeft == 0.75)
+        #expect(timer.reading(at: at(75)).remaining == 225)
     }
 
     @Test func pastZeroItCountsUp() {
         let timer = countdown()
         let zero = timer.reading(at: at(300))
-        #expect(zero.phase == .overtime && zero.remaining == 0 && zero.fractionLeft == 0)
+        #expect(zero.phase == .overtime && zero.remaining == 0)
         #expect(timer.reading(at: at(300.5)).text == "0:00")
         #expect(timer.reading(at: at(301)).text == "+0:01")
         #expect(timer.reading(at: at(301)).remaining == -1)
@@ -211,7 +211,7 @@ private func stopwatch(started: Bool = true) -> TimerState {
 
 @Suite struct StopwatchTests {
     @Test func itCountsUpAndHasNothingElseToSay() {
-        #expect(stopwatch().reading(at: at(61.5)) == .init(text: "1:01", phase: .normal, remaining: nil, fractionLeft: nil))
+        #expect(stopwatch().reading(at: at(61.5)) == .init(text: "1:01", phase: .normal, remaining: nil))
         #expect(!stopwatch().isUsed(at: at(10_000)))
         #expect(stopwatch().secondsToNextEvent(at: at(10)) == nil)
     }

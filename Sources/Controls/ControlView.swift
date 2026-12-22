@@ -31,7 +31,7 @@ struct ControlView: View {
             layout(for: geo.size)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background { Field(audience: audience).ignoresSafeArea() }
+        .background { Backdrop(audience: audience).ignoresSafeArea() }
         .background { Shortcuts(fillsDevice: $fillsDevice, remark: remark) }
         .overlay(alignment: .topLeading) { if fillsDevice, justFilled { WayBack() } }
         .foregroundStyle(Palette.text)

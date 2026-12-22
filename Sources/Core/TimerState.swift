@@ -27,8 +27,6 @@ struct TimerState: Codable, Equatable, Sendable {
         /// Seconds until zero, negative past it and 0 for a countdown that stops there. Nil for
         /// a stopwatch, which is not on its way anywhere.
         var remaining: TimeInterval?
-        /// How much of a countdown is left, 1 to 0. Nil for a stopwatch.
-        var fractionLeft: Double?
     }
 
     // MARK: What it is set to
@@ -114,7 +112,7 @@ struct TimerState: Codable, Equatable, Sendable {
     func reading(at now: Date) -> Reading {
         let elapsed = elapsed(at: now)
         guard mode == .countdown else {
-            return Reading(text: Self.format(elapsed), phase: .normal, remaining: nil, fractionLeft: nil)
+            return Reading(text: Self.format(elapsed), phase: .normal, remaining: nil)
         }
         let remaining = target - elapsed
         let text = if remaining > 0 {
@@ -128,8 +126,7 @@ struct TimerState: Codable, Equatable, Sendable {
         return Reading(
             text: text,
             phase: phase(at: now),
-            remaining: remaining,
-            fractionLeft: target > 0 ? min(max(remaining / target, 0), 1) : 0
+            remaining: remaining
         )
     }
 
