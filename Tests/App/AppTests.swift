@@ -45,8 +45,11 @@ struct AppTests {
 struct DigitsTests {
     private let screen = CGRect(x: 0, y: 0, width: 1280, height: 720)
 
-    private func bounds(_ text: String, widest: String, stacked: Bool = false, in rect: CGRect? = nil) -> CGRect {
-        Digits(text: text, widest: widest, stacked: stacked).path(in: rect ?? screen).boundingRect
+    private func bounds(
+        _ text: String, widest: String, stacked: Bool = false, sign: CGFloat? = nil, in rect: CGRect? = nil
+    ) -> CGRect {
+        Digits(text: text, widest: widest, stacked: stacked, sign: sign ?? (text.hasPrefix("+") ? 1 : 0))
+            .path(in: rect ?? screen).boundingRect
     }
 
     @Test(arguments: Array("0123456789"))
@@ -69,6 +72,33 @@ struct DigitsTests {
         let drawn = bounds(text, widest: "5:00", stacked: stacked, in: space)
         #expect(space.insetBy(dx: -2, dy: -8).contains(drawn), "\(drawn)")
         #expect(drawn.width > space.width * 0.5 || drawn.height > space.height * 0.9)
+    }
+
+    /// The plus of a stacked time is beside the first row alone, and the owner saw it push both
+    /// rows to the right. On one line it is part of the time, which is centred with it.
+    @Test func aPlusLeavesStackedDigitsInTheMiddle() {
+        let space = CGRect(x: 16, y: 100, width: 361, height: 440)
+        // What is drawn with a plus and is not the plus: the rightmost ink, against the same time
+        // without one. The rows are as far from the right edge as they are from the left.
+        let plain = bounds("00:00", widest: "5:00", stacked: true, in: space)
+        let signed = bounds("+0:00", widest: "5:00", stacked: true, in: space)
+        #expect(abs(plain.midX - space.midX) < 1)
+        let digits = plain.width * signed.height / plain.height
+        #expect(abs((signed.maxX - digits / 2) - space.midX) < 1, "the digits are off the middle")
+        #expect(signed.minX < signed.maxX - digits - 4, "the plus is not there")
+    }
+
+    /// Halfway in, the plus and the room made for it are between what they were and what they will be.
+    @Test(arguments: [false, true]) func thePlusGrowsIn(stacked: Bool) {
+        let space = stacked ? CGRect(x: 16, y: 100, width: 361, height: 440) : screen
+        let edges = [0, 0.25, 0.5, 0.75, 1].map { sign in
+            bounds("+0:01", widest: "5:00", stacked: stacked, sign: sign, in: space)
+        }
+        for (one, next) in zip(edges, edges.dropFirst()) {
+            #expect(next.height <= one.height + 0.5, "the digits only make room")
+            #expect(one.height - next.height < space.height * 0.12, "it jumps")
+        }
+        #expect(edges.allSatisfy { space.insetBy(dx: -2, dy: -8).contains($0) })
     }
 
     /// A colon is not a letter: it stands in the middle of the digits.

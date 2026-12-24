@@ -18,23 +18,47 @@ struct Digits: Shape {
     /// digits do not grow when 10:00 becomes 9:59.
     var widest: String
     var stacked: Bool
+    /// How much of the plus is there, 0 to 1. It is the one part of the time that animates: past
+    /// zero it grows in from nothing, and the digits make room for it as it does.
+    var sign: CGFloat
+
+    var animatableData: CGFloat {
+        get { sign }
+        set { sign = newValue }
+    }
+
+    /// The plus of a stacked time, against its digits.
+    private static let stackedSign: CGFloat = 0.3
 
     func path(in rect: CGRect) -> Path {
         let block = Block(text, stacked: stacked)
         let limit = Block(widest, stacked: stacked)
-        let width = max(block.digits + block.hang, limit.digits + limit.hang)
+        let plus = Typeface.glyphs["+"]
+        // A spring goes a little past where it is heading.
+        let signScale = max(sign, 0) * (stacked ? Self.stackedSign : 1)
+        let hang = (plus?.width ?? 0) * signScale
+        // On one line the plus is part of the time, and the two are centred together. Stacked, it
+        // is beside the first row only, so the digits stay in the middle and there is as much
+        // room on their other side.
+        let width = max(block.digits + hang * (stacked ? 2 : 1), limit.digits)
         let height = max(block.height, limit.height)
         guard width > 0, rect.width > 0, rect.height > 0 else { return Path() }
 
         let scale = min(rect.width / width, rect.height / height)
-        // The digits are centred and the sign hangs out to their left, unless there is no room.
-        let left = max(rect.midX - block.digits * scale / 2, rect.minX + block.hang * scale)
+        let left = rect.midX + ((stacked ? 0 : hang) - block.digits) * scale / 2
         let top = rect.midY - block.height * scale / 2
         let place = CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: left, ty: top)
 
         var path = Path()
         for piece in block.pieces {
             path.addPath(piece.glyph.outline, transform: piece.transform.concatenating(place))
+        }
+        if let plus, signScale > 0 {
+            // In the middle of its room, beside the middle of the first row.
+            let grown = CGAffineTransform(
+                a: signScale, b: 0, c: 0, d: signScale, tx: -hang / 2, ty: (1 - signScale) / 2
+            )
+            path.addPath(plus.outline, transform: grown.concatenating(place))
         }
         return path
     }
@@ -45,7 +69,8 @@ struct Digits: Shape {
     }
 }
 
-/// A time laid out in units of the height of a digit, from the top left corner of its digits.
+/// The digits of a time and what is between them, without its sign, laid out in units of the height
+/// of a digit from their top left corner.
 private struct Block {
     struct Piece {
         var glyph: Typeface.Glyph
@@ -55,16 +80,13 @@ private struct Block {
     var pieces = [Piece]()
     /// The width of the digits.
     var digits: CGFloat = 0
-    /// How far the sign of a stacked time hangs out to the left of them.
-    var hang: CGFloat = 0
     var height: CGFloat = 1
 
     /// Between two rows.
     private static let gap: CGFloat = 0.2
-    /// The sign of a stacked time, against its digits.
-    private static let signScale: CGFloat = 0.5
 
-    init(_ text: String, stacked: Bool) {
+    init(_ time: String, stacked: Bool) {
+        let text = time.drop { $0 == "+" }
         guard stacked else {
             for character in text {
                 guard let glyph = Typeface.glyphs[character] else { continue }
@@ -74,7 +96,7 @@ private struct Block {
             return
         }
         // 5:00 is 05 over 00, so that the rows are the same width and stay it.
-        let rows = text.drop { $0 == "+" }.split(separator: ":").map { part -> String in
+        let rows = text.split(separator: ":").map { part -> String in
             part.count < 2 ? "0" + String(part) : String(part)
         }
         let cell = Typeface.digitWidth
@@ -90,15 +112,6 @@ private struct Block {
                 ))
                 x += cell
             }
-        }
-        if text.hasPrefix("+"), let sign = Typeface.glyphs["+"] {
-            hang = sign.width * Self.signScale
-            // Beside the middle of the first row.
-            let transform = CGAffineTransform(
-                a: Self.signScale, b: 0, c: 0, d: Self.signScale,
-                tx: -hang / 2, ty: (1 - Self.signScale) / 2
-            )
-            pieces.append(Piece(glyph: sign, transform: transform))
         }
     }
 }

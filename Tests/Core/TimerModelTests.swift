@@ -135,6 +135,7 @@ private final class Rig {
         #expect(rig.model.tickInterval == 60)
         rig.model.showClock = true
         #expect(rig.model.tickInterval == 1)
+        rig.model.displayConnected(id: "a", kind: .external)
         rig.model.blackout = true
         #expect(rig.model.tickInterval == 60)
         rig.model.start()
@@ -271,9 +272,11 @@ private final class Rig {
     @Test func theNextDayStartsCleanWithTheSameSettings() {
         let rig = Rig()
         rig.model.duration = 600
+        rig.model.displayConnected(id: "a", kind: .external)
         rig.model.blackout = true
         rig.model.start()
         let nextDay = rig.relaunch(after: 20 * 3600)
+        nextDay.displayConnected(id: "a", kind: .external)
         #expect(nextDay.isPristine && nextDay.reading.text == "10:00" && !nextDay.blackout)
     }
 
@@ -351,6 +354,24 @@ private final class Rig {
         #expect(rig.model.displays == ["b": .window])
         rig.model.start()
         #expect(rig.events.last?.properties["display"] as? String == "window")
+    }
+
+    @Test func onlyAScreenCanBeBlackedOut() {
+        let rig = Rig()
+        rig.model.blackout = true
+        #expect(!rig.model.canBlackOut && !rig.model.blackout)
+        rig.model.displayConnected(id: "a", kind: .external)
+        #expect(rig.model.canBlackOut && !rig.model.blackout, "the refused one is not kept for later")
+        rig.model.blackout = true
+        #expect(rig.model.blackout)
+        rig.model.displayDisconnected(id: "a")
+        #expect(!rig.model.blackout)
+        rig.model.displayConnected(id: "a", kind: .external)
+        #expect(rig.model.blackout, "a loose cable does not show the room the clock")
+        let relaunched = rig.relaunch(after: 60)
+        #expect(!relaunched.blackout)
+        relaunched.displayConnected(id: "a", kind: .external)
+        #expect(relaunched.blackout)
     }
 
     @Test func onlyWindowsWhoseSessionIsGoneAreForgotten() {

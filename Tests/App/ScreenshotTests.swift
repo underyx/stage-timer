@@ -55,7 +55,10 @@ struct ScreenshotTests {
         try await shoot("phone-10-reset-undo", .phone, ControlView().environment(paused))
         let finished = stopped(length: 60, elapsed: 75) { $0.countOvertime = false }
         try await shoot("phone-11-finished", .phone, ControlView().environment(finished))
-        let dark = stopped(elapsed: 100.5) { $0.blackout = true }
+        let dark = stopped(elapsed: 100.5) {
+            $0.displayConnected(id: "shot", kind: .external)
+            $0.blackout = true
+        }
         try await shoot("phone-12-blacked-out", .phone, ControlView().environment(dark))
     }
 
@@ -173,6 +176,26 @@ struct ScreenshotTests {
         try await film("ipad-fill-on", Device.tabletLandscape.plain, Tapped(finger: finger).environment(pad), slowed: 8) { finger.taps += 1 }
     }
 
+    /// The message is on through all of this: its bar and its words have to grow as one thing.
+    @Test func givingTheDeviceToTheClockWithAMessage() async throws {
+        let films: [(name: String, device: Device, message: String)] = [
+            ("message-fill", .phone, "Wrap up"),
+            ("ipad-message-fill", .tabletLandscape, "Wrap up"),
+            ("ipad-long-message-fill", .tabletLandscape, "Five minutes left, then we take questions from the room and from the stream"),
+        ]
+        for (name, device, message) in films {
+            for fills in [true, false] {
+                let model = running(length: 20 * 60, elapsed: 30.5) {
+                    $0.message = message
+                    $0.showMessage = true
+                }
+                let finger = Finger()
+                let view = Tapped(finger: finger, fillsDevice: !fills).environment(model)
+                try await film(name + (fills ? "-on" : "-off"), device.plain, view, slowed: 8) { finger.taps += 1 }
+            }
+        }
+    }
+
     @Test func startingAndResetting() async throws {
         let model = running()
         try await film("start", Device.phone.plain, ControlView().environment(model), slowed: 8) { model.start() }
@@ -185,7 +208,10 @@ struct ScreenshotTests {
     @Test func showingAMessageAndBlackingOut() async throws {
         let model = running(elapsed: 30.5) { $0.message = "Wrap up" }
         try await film("message-on", Device.phone.plain, ControlView().environment(model), slowed: 8) { model.showMessage = true }
-        let room = running(length: 20 * 60, elapsed: 30.5) { $0.message = "5 minutes left" }
+        let room = running(length: 20 * 60, elapsed: 30.5) {
+            $0.message = "5 minutes left"
+            $0.displayConnected(id: "shot", kind: .external)
+        }
         try await film("screen-message-on", .screen, RoomView().environment(room)) { room.showMessage = true }
         try await film("screen-message-off", .screen, RoomView().environment(room)) { room.showMessage = false }
         try await film("screen-blackout-on", .screen, RoomView().environment(room)) { room.blackout = true }
@@ -198,6 +224,11 @@ struct ScreenshotTests {
         try await film("screen-into-amber", .screen, RoomView().environment(amber), for: .seconds(4)) {}
         let red = running(elapsed: 5 * 60 - 3)
         try await film("screen-into-overtime", .screen, RoomView().environment(red), for: .seconds(6)) {}
+        // The plus comes a second after zero, and the digits make room for it.
+        for (name, view) in [("phone-plus", AnyView(ControlView())), ("full-phone-plus", AnyView(ControlView(fillsDevice: true)))] {
+            let over = running(elapsed: 5 * 60 - 1)
+            try await film(name, Device.phone.plain, view.environment(over), for: .seconds(7), slowed: 8) {}
+        }
         // 10:00 is a digit wider than the 9:59 that follows it.
         let tens = running(length: 10 * 60)
         try await film("screen-ten-to-nine", .screen, RoomView().environment(tens), for: .seconds(2)) { tens.start() }
@@ -351,9 +382,10 @@ private final class Finger {
 
 private struct Tapped: View {
     var finger: Finger
+    var fillsDevice = false
 
     var body: some View {
-        ControlView(taps: finger.taps)
+        ControlView(fillsDevice: fillsDevice, taps: finger.taps)
     }
 }
 

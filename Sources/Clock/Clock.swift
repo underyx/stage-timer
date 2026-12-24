@@ -127,9 +127,11 @@ struct Readout: View {
                 let short = min(geo.size.width, geo.size.height)
                 let margin = audience == .room ? short * 0.05 : 0
                 let showsClock = model.showClock && audience == .room
+                let signed = reading.text.hasPrefix("+")
                 VStack(spacing: 0) {
-                    Digits(text: reading.text, widest: widest(reading), stacked: stacked)
+                    Digits(text: reading.text, widest: widest(reading), stacked: stacked, sign: signed ? 1 : 0)
                         .fill(look.digits.color)
+                        .animation(reduceMotion ? nil : Motion.room, value: signed)
                         .opacity(digitOpacity)
                         .padding(.top, showsClock ? short * 0.09 : 0)
                         .frame(maxHeight: stacked ? .infinity : geo.size.height * (audience == .room ? 0.72 : 0.88))
@@ -138,9 +140,12 @@ struct Readout: View {
                         .accessibilityLabel(reading.text)
                         .accessibilityAddTraits(.updatesFrequently)
                     if model.showMessage {
-                        MessageCard(text: model.message, height: stacked
-                            ? min(geo.size.height * 0.2, geo.size.width * 0.26)
-                            : min(geo.size.height * 0.28, geo.size.width * 0.16))
+                        MessageCard(text: model.message, size: CGSize(
+                            width: max(geo.size.width - 2 * margin, 0),
+                            height: stacked
+                                ? min(geo.size.height * 0.2, geo.size.width * 0.26)
+                                : min(geo.size.height * 0.28, geo.size.width * 0.16)
+                        ))
                             .opacity(hidden ? 0 : 1)
                             .padding(.top, short * 0.05)
                             // Over the controls it would come up through the caption, so there it only fades.
@@ -181,11 +186,22 @@ struct Readout: View {
 }
 
 /// A line for the speaker: dark on paper, so that it is not taken for part of the clock.
-private struct MessageCard: View {
+///
+/// It is the card's size that animates, and the words are set anew for every size on the way. A
+/// font size does not animate: left to themselves the words are at their last size at once, and
+/// then slide to their place in a bar that is still growing.
+private struct MessageCard: View, Animatable {
     var text: String
-    var height: CGFloat
+    var size: CGSize
+
+    nonisolated var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(size.width, size.height) }
+        set { size = CGSize(width: newValue.first, height: newValue.second) }
+    }
 
     var body: some View {
+        // A spring can go a little past where it is heading, and that may be zero.
+        let width = max(size.width, 0), height = max(size.height, 0)
         Text(text)
             .font(.system(size: max(height * 0.52, 1), weight: .bold))
             .multilineTextAlignment(.center)
@@ -194,8 +210,9 @@ private struct MessageCard: View {
             .foregroundStyle(Palette.ink)
             .padding(.horizontal, height * 0.2)
             .padding(.vertical, height * 0.08)
-            .frame(maxWidth: .infinity)
-            .frame(height: height)
+            .frame(width: width, height: height)
             .background(Palette.text, in: RoundedRectangle(cornerRadius: height * 0.22, style: .continuous))
+            // The bar and the words are moved together, and not each from where it was.
+            .geometryGroup()
     }
 }

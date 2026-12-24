@@ -125,8 +125,12 @@ until someone runs it on hardware, whatever CI says.
 - **The mode is on the main screen**, over the clock, whenever there is no run. The owner did not
   find it when it was in a sheet.
 - **The digits are a `Shape`, not a `Text`** (`Digits`). A new time is a new outline, which nothing
-  can animate, while the space they fill can still grow. As text they slid in at an angle whenever
+  can animate, while the space they fill can still grow and the plus past zero can grow in. As text they slid in at an angle whenever
   something else changed in the same moment, and a font size does not animate at all.
+- **Text that has to grow with something is set anew for every size on the way**, by a view that is
+  `Animatable` (`MessageCard`). In 2.0 (15) the message's bar grew and its words jumped.
+- **Black out needs a connected screen**, in `TimerModel` and in the deck. A test or a picture of it
+  has to call `displayConnected` first, or setting it does nothing.
 - **The clock's colours are worked out from the time and never animated** (`Look`). As animations
   started by a tick they were once a cut and once went through green.
 - **Colour belongs to the clock.** Amber is the last stretch and red is over, so no key is either; a

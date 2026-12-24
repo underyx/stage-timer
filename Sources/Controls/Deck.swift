@@ -199,7 +199,8 @@ private struct NudgeRow: View {
 // MARK: - The transport
 
 /// Black out, Start and Reset. The keys on either side are the same width, and no key changes its
-/// size when it changes what it says.
+/// size when it changes what it says. Black out is only there with a screen to black out, and
+/// Start has its room until then.
 private struct Transport: View {
     @Environment(TimerModel.self) private var model
     var remark: Remark
@@ -208,12 +209,14 @@ private struct Transport: View {
 
     var body: some View {
         HStack(spacing: Spacing.keys) {
-            Button { model.blackout.toggle() } label: {
-                label("Black out", model.blackout ? "eye.slash.fill" : "eye.slash")
+            if model.canBlackOut {
+                Button { model.blackout.toggle() } label: {
+                    label("Black out", model.blackout ? "eye.slash.fill" : "eye.slash")
+                }
+                .buttonStyle(KeyStyle(lit: model.blackout))
+                .frame(width: side)
+                .accessibilityAddTraits(model.blackout ? .isSelected : [])
             }
-            .buttonStyle(KeyStyle(lit: model.blackout))
-            .frame(width: side)
-            .accessibilityAddTraits(model.blackout ? .isSelected : [])
 
             Button { model.toggle() } label: {
                 Label(title, systemImage: model.isRunning ? "pause.fill" : "play.fill")
