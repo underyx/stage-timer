@@ -173,6 +173,26 @@ struct ScreenshotTests {
         try await film("ipad-fill-on", Device.tabletLandscape.plain, Tapped(finger: finger).environment(pad), slowed: 8) { finger.taps += 1 }
     }
 
+    /// The message is on through all of this: its bar and its words have to grow as one thing.
+    @Test func givingTheDeviceToTheClockWithAMessage() async throws {
+        let films: [(name: String, device: Device, message: String)] = [
+            ("message-fill", .phone, "Wrap up"),
+            ("ipad-message-fill", .tabletLandscape, "Wrap up"),
+            ("ipad-long-message-fill", .tabletLandscape, "Five minutes left, then we take questions from the room and from the stream"),
+        ]
+        for (name, device, message) in films {
+            for fills in [true, false] {
+                let model = running(length: 20 * 60, elapsed: 30.5) {
+                    $0.message = message
+                    $0.showMessage = true
+                }
+                let finger = Finger()
+                let view = Tapped(finger: finger, fillsDevice: !fills).environment(model)
+                try await film(name + (fills ? "-on" : "-off"), device.plain, view, slowed: 8) { finger.taps += 1 }
+            }
+        }
+    }
+
     @Test func startingAndResetting() async throws {
         let model = running()
         try await film("start", Device.phone.plain, ControlView().environment(model), slowed: 8) { model.start() }
@@ -351,9 +371,10 @@ private final class Finger {
 
 private struct Tapped: View {
     var finger: Finger
+    var fillsDevice = false
 
     var body: some View {
-        ControlView(taps: finger.taps)
+        ControlView(fillsDevice: fillsDevice, taps: finger.taps)
     }
 }
 
