@@ -55,7 +55,10 @@ struct ScreenshotTests {
         try await shoot("phone-10-reset-undo", .phone, ControlView().environment(paused))
         let finished = stopped(length: 60, elapsed: 75) { $0.countOvertime = false }
         try await shoot("phone-11-finished", .phone, ControlView().environment(finished))
-        let dark = stopped(elapsed: 100.5) { $0.blackout = true }
+        let dark = stopped(elapsed: 100.5) {
+            $0.displayConnected(id: "shot", kind: .external)
+            $0.blackout = true
+        }
         try await shoot("phone-12-blacked-out", .phone, ControlView().environment(dark))
     }
 
@@ -205,7 +208,10 @@ struct ScreenshotTests {
     @Test func showingAMessageAndBlackingOut() async throws {
         let model = running(elapsed: 30.5) { $0.message = "Wrap up" }
         try await film("message-on", Device.phone.plain, ControlView().environment(model), slowed: 8) { model.showMessage = true }
-        let room = running(length: 20 * 60, elapsed: 30.5) { $0.message = "5 minutes left" }
+        let room = running(length: 20 * 60, elapsed: 30.5) {
+            $0.message = "5 minutes left"
+            $0.displayConnected(id: "shot", kind: .external)
+        }
         try await film("screen-message-on", .screen, RoomView().environment(room)) { room.showMessage = true }
         try await film("screen-message-off", .screen, RoomView().environment(room)) { room.showMessage = false }
         try await film("screen-blackout-on", .screen, RoomView().environment(room)) { room.blackout = true }

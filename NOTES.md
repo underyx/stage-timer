@@ -18,6 +18,7 @@ The app was written again for 2.0, on what the versions before it had taught.
 - **What cannot be done now is not there.** Two tries at the same problem came before: a tap that
   wiped a running timer, then a hold for Reset and an alert for the rest. Before a start the deck
   has the lengths; in a run it has more and less time in the same place; Reset waits for a pause.
+  Black out waits for a connected screen: the owner found it useless without one (2026-12-24).
 - **What the clock reads can be set** (the pencil), in both modes, for a run started late or a slot
   that was cut. It sets the time at the moment of the tap on Set, not a difference.
 - **A message is a draft until Done.** It used to be typed live, letter by letter, once it was on

@@ -240,9 +240,17 @@ final class TimerModel {
         set { update { $0.showClock = newValue } }
     }
 
+    /// Only with a screen connected: without one there is no room to hide the clock from.
+    var canBlackOut: Bool { !displays.isEmpty }
+
+    /// Never true without a screen. One that comes loose while the room is dark is still dark when
+    /// it is back.
     var blackout: Bool {
-        get { state.blackout }
-        set { update { $0.blackout = newValue } }
+        get { state.blackout && canBlackOut }
+        set {
+            guard canBlackOut else { return }
+            update { $0.blackout = newValue }
+        }
     }
 
     // MARK: Screens
