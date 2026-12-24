@@ -127,9 +127,11 @@ struct Readout: View {
                 let short = min(geo.size.width, geo.size.height)
                 let margin = audience == .room ? short * 0.05 : 0
                 let showsClock = model.showClock && audience == .room
+                let signed = reading.text.hasPrefix("+")
                 VStack(spacing: 0) {
-                    Digits(text: reading.text, widest: widest(reading), stacked: stacked)
+                    Digits(text: reading.text, widest: widest(reading), stacked: stacked, sign: signed ? 1 : 0)
                         .fill(look.digits.color)
+                        .animation(reduceMotion ? nil : Motion.room, value: signed)
                         .opacity(digitOpacity)
                         .padding(.top, showsClock ? short * 0.09 : 0)
                         .frame(maxHeight: stacked ? .infinity : geo.size.height * (audience == .room ? 0.72 : 0.88))

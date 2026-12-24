@@ -125,7 +125,7 @@ until someone runs it on hardware, whatever CI says.
 - **The mode is on the main screen**, over the clock, whenever there is no run. The owner did not
   find it when it was in a sheet.
 - **The digits are a `Shape`, not a `Text`** (`Digits`). A new time is a new outline, which nothing
-  can animate, while the space they fill can still grow. As text they slid in at an angle whenever
+  can animate, while the space they fill can still grow and the plus past zero can grow in. As text they slid in at an angle whenever
   something else changed in the same moment, and a font size does not animate at all.
 - **Text that has to grow with something is set anew for every size on the way**, by a view that is
   `Animatable` (`MessageCard`). In 2.0 (15) the message's bar grew and its words jumped.

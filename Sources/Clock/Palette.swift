@@ -49,7 +49,7 @@ enum Motion {
     /// lights only: nothing but a test writes it, from the main thread.
     nonisolated(unsafe) static var slowdown: Double = 1
 
-    /// The clock taking the whole device, or making room.
+    /// The clock taking the whole device, or making room: for the controls, a message or the plus.
     static var room: Animation { paced(.spring(duration: 0.5, bounce: 0.08)) }
     /// A choice moving from one side of a switch to the other.
     static var glide: Animation { paced(.spring(duration: 0.3, bounce: 0.15)) }

@@ -224,6 +224,11 @@ struct ScreenshotTests {
         try await film("screen-into-amber", .screen, RoomView().environment(amber), for: .seconds(4)) {}
         let red = running(elapsed: 5 * 60 - 3)
         try await film("screen-into-overtime", .screen, RoomView().environment(red), for: .seconds(6)) {}
+        // The plus comes a second after zero, and the digits make room for it.
+        for (name, view) in [("phone-plus", AnyView(ControlView())), ("full-phone-plus", AnyView(ControlView(fillsDevice: true)))] {
+            let over = running(elapsed: 5 * 60 - 1)
+            try await film(name, Device.phone.plain, view.environment(over), for: .seconds(7), slowed: 8) {}
+        }
         // 10:00 is a digit wider than the 9:59 that follows it.
         let tens = running(length: 10 * 60)
         try await film("screen-ten-to-nine", .screen, RoomView().environment(tens), for: .seconds(2)) { tens.start() }

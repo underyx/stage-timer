@@ -15,6 +15,9 @@ The app was written again for 2.0, on what the versions before it had taught.
 - **Rows of digits in a tall space.** Minutes over seconds makes them nearly twice as large on a
   phone held upright. 2.0 (14) set them in the system font's compressed bold, for height, and the
   owner found it too much like Impact. Of standard, rounded and lightly condensed they took rounded.
+- **The plus never moves stacked digits off the middle.** Up to 2.0 (15) it was half as high as the
+  digits and pushed both rows to the right, beside a hole next to the seconds. It is smaller now,
+  the same room is left on the other side, and it grows in as the digits make way for it.
 - **What cannot be done now is not there.** Two tries at the same problem came before: a tap that
   wiped a running timer, then a hold for Reset and an alert for the rest. Before a start the deck
   has the lengths; in a run it has more and less time in the same place; Reset waits for a pause.
